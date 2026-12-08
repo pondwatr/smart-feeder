@@ -1,0 +1,169 @@
+{
+  "version": 1,
+  "author": "Kelompok 5 - Smart Feeder",
+  "editor": "wokwi",
+  "parts": [
+    {
+      "type": "board-esp32-s3-devkitc-1",
+      "id": "esp",
+      "top": 0,
+      "left": 0,
+      "attrs": {
+        "flashSize": "16",
+        "psramSize": "8"
+      }
+    },
+    {
+      "type": "wokwi-servo",
+      "id": "servo",
+      "top": 40,
+      "left": -330,
+      "attrs": {}
+    },
+    {
+      "type": "wokwi-hc-sr04",
+      "id": "ultra",
+      "top": -190,
+      "left": -60,
+      "attrs": {
+        "distance": "120"
+      }
+    },
+    {
+      "type": "wokwi-hx711",
+      "id": "hx711",
+      "top": -40,
+      "left": 230,
+      "attrs": {
+        "type": "5kg"
+      }
+    },
+    {
+      "type": "wokwi-buzzer",
+      "id": "bz",
+      "top": 230,
+      "left": -230,
+      "attrs": {
+        "volume": "0.3"
+      }
+    },
+    {
+      "type": "wokwi-slide-switch",
+      "id": "ir",
+      "top": 180,
+      "left": 280,
+      "attrs": {}
+    }
+  ],
+  "connections": [
+    [
+      "esp:TX",
+      "$serialMonitor:RX",
+      "",
+      []
+    ],
+    [
+      "esp:RX",
+      "$serialMonitor:TX",
+      "",
+      []
+    ],
+    [
+      "servo:V+",
+      "esp:5V",
+      "red",
+      []
+    ],
+    [
+      "servo:GND",
+      "esp:GND.1",
+      "black",
+      []
+    ],
+    [
+      "servo:PWM",
+      "esp:16",
+      "orange",
+      []
+    ],
+    [
+      "ultra:GND",
+      "esp:GND.1",
+      "black",
+      []
+    ],
+    [
+      "ultra:TRIG",
+      "esp:4",
+      "green",
+      []
+    ],
+    [
+      "hx711:VCC",
+      "esp:3V3.1",
+      "magenta",
+      []
+    ],
+    [
+      "hx711:GND",
+      "esp:GND.2",
+      "black",
+      []
+    ],
+    [
+      "hx711:DT",
+      "esp:6",
+      "cyan",
+      []
+    ],
+    [
+      "hx711:SCK",
+      "esp:7",
+      "violet",
+      []
+    ],
+    [
+      "bz:2",
+      "esp:17",
+      "gold",
+      []
+    ],
+    [
+      "bz:1",
+      "esp:GND.1",
+      "black",
+      []
+    ],
+    [
+      "ir:2",
+      "esp:15",
+      "yellow",
+      []
+    ],
+    [
+      "ir:1",
+      "esp:3V3.1",
+      "magenta",
+      []
+    ],
+    [
+      "ir:3",
+      "esp:GND.2",
+      "black",
+      []
+    ],
+    [
+      "ultra:VCC",
+      "esp:3V3.1",
+      "red",
+      []
+    ],
+    [
+      "ultra:ECHO",
+      "esp:5",
+      "blue",
+      []
+    ]
+  ],
+  "dependencies": {}
+}

@@ -1,0 +1,431 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Smart Feeder – Kelompok 5</title>
+<script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<style>
+  :root {
+    --bg:#f5f4f0; --card:#ffffff; --ink:#1d2125; --muted:#64696f; --line:#e3e1db;
+    --accent:#1f6f5c; --accent-soft:#e4f0ec; --warn:#a8501c; --warn-soft:#f8e9df; --ok:#2b7a3d;
+    --radius:14px; --gap:14px;
+  }
+  * { box-sizing:border-box; }
+  html { -webkit-text-size-adjust:100%; }
+  body { margin:0; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+         background:var(--bg); color:var(--ink); font-size:15px; line-height:1.45; }
+
+  /* ---------- Kerangka ---------- */
+  .top { position:sticky; top:0; z-index:5; background:rgba(245,244,240,.92);
+         backdrop-filter:blur(8px); border-bottom:1px solid var(--line); }
+  .top-in { max-width:1200px; margin:0 auto; padding:12px 16px;
+            display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; }
+  h1 { font-size:19px; margin:0; }
+  .pills { display:flex; gap:6px; flex-wrap:wrap; }
+  .pill { font-size:12px; padding:4px 10px; border-radius:999px; background:#ebe9e4; color:var(--muted); white-space:nowrap; }
+  .pill.on { background:var(--accent-soft); color:var(--ok); }
+  .pill.off { background:var(--warn-soft); color:var(--warn); }
+
+  main { max-width:1200px; margin:0 auto; padding:16px 16px 96px;
+         display:grid; gap:var(--gap); grid-template-columns:1fr; }
+  .col { display:grid; gap:var(--gap); align-content:start; min-width:0; }
+
+  .card { background:var(--card); border:1px solid var(--line); border-radius:var(--radius); padding:16px; min-width:0; }
+  h2 { font-size:14px; margin:0 0 12px; color:var(--muted); font-weight:600; }
+
+  /* ---------- Kartu status ---------- */
+  .stats { display:grid; gap:var(--gap); grid-template-columns:1fr; }
+  .stat { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+  .stat h2 { margin:0; }
+  .stat .val { font-size:26px; font-weight:700; font-variant-numeric:tabular-nums; text-align:right; }
+  .stat .sub { color:var(--muted); font-size:13px; text-align:right; }
+  .bar { height:8px; background:#ecebe6; border-radius:4px; overflow:hidden; margin-top:10px; }
+  .bar > div { height:100%; width:0; background:var(--accent); transition:width .4s; }
+  .bar.low > div { background:var(--warn); }
+
+  /* ---------- Kontrol ---------- */
+  .actions { display:flex; gap:8px; flex-wrap:wrap; }
+  button { font:inherit; font-weight:600; border:1px solid var(--accent); background:var(--accent); color:#fff;
+           padding:10px 16px; border-radius:10px; cursor:pointer; min-height:44px; }
+  button.ghost { background:#fff; color:var(--accent); }
+  button:disabled { opacity:.5; cursor:not-allowed; }
+  button:focus-visible, input:focus-visible, select:focus-visible { outline:3px solid #9cc9bd; outline-offset:2px; }
+  .muted { color:var(--muted); font-size:13px; margin:10px 0 0; }
+
+  /* ---------- Form ---------- */
+  .form { display:grid; gap:12px; grid-template-columns:1fr; }
+  label { display:block; font-size:13px; color:var(--muted); margin-bottom:4px; }
+  input, select { width:100%; font:inherit; font-size:16px; padding:8px 10px; border:1px solid var(--line);
+                  border-radius:10px; background:#fff; min-height:44px; color:var(--ink); }
+  .jadwal-row { display:flex; gap:8px; margin-bottom:8px; }
+  .jadwal-row input { flex:1; }
+  .jadwal-row button { flex:none; }
+  .sep { border:0; border-top:1px solid var(--line); margin:16px 0; }
+
+  /* ---------- Notifikasi ---------- */
+  #log { list-style:none; padding:0; margin:0; max-height:220px; overflow:auto; font-size:14px; }
+  #log li { padding:8px 0; border-bottom:1px solid var(--line); display:flex; gap:10px; }
+  #log li:last-child { border-bottom:0; }
+  #log time { color:var(--muted); font-variant-numeric:tabular-nums; flex:none; }
+  #log li.warn { color:var(--warn); font-weight:600; }
+
+  /* ---------- Tabel (jadi kartu di HP) ---------- */
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  th, td { text-align:left; padding:8px 6px; border-bottom:1px solid var(--line); }
+  th { color:var(--muted); font-weight:600; font-size:13px; }
+  .st-keluar { color:var(--ok); font-weight:600; }
+  .st-kurang, .st-tidak_datang { color:var(--warn); font-weight:600; }
+
+  @media (max-width:639px) {
+    thead { display:none; }
+    table, tbody, tr, td { display:block; width:100%; }
+    tr { padding:8px 0; border-bottom:1px solid var(--line); }
+    tr:last-child { border-bottom:0; }
+    td { border:0; padding:3px 0; display:flex; justify-content:space-between; gap:12px; }
+    td::before { content:attr(data-label); color:var(--muted); font-size:13px; }
+    td[colspan]::before { content:none; }
+  }
+
+  /* ---------- Tombol cepat bawah (HP) ---------- */
+  .dock { position:fixed; left:0; right:0; bottom:0; z-index:6; padding:10px 16px calc(10px + env(safe-area-inset-bottom));
+          background:rgba(255,255,255,.95); border-top:1px solid var(--line); display:flex; gap:8px; }
+  .dock button { flex:1; }
+
+  /* ---------- Tablet ---------- */
+  @media (min-width:640px) {
+    .stats { grid-template-columns:repeat(3,1fr); }
+    .stat { display:block; }
+    .stat h2 { margin-bottom:8px; }
+    .stat .val, .stat .sub { text-align:left; }
+    .form { grid-template-columns:1fr 1fr; }
+  }
+
+  /* ---------- Laptop: dua kolom, tombol cepat disembunyikan ---------- */
+  @media (min-width:960px) {
+    main { grid-template-columns:minmax(0,1fr) minmax(0,1fr); padding-bottom:32px; }
+    .stats { grid-column:1 / -1; }
+    .dock { display:none; }
+    h1 { font-size:21px; }
+  }
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="top-in">
+    <h1>Smart Feeder</h1>
+    <div class="pills">
+      <span id="pillWeb" class="pill">Web: menyambung…</span>
+      <span id="pillAlat" class="pill">Alat: –</span>
+    </div>
+  </div>
+</header>
+
+<main>
+  <!-- Status -->
+  <section class="stats" aria-label="Status alat">
+    <div class="card">
+      <div class="stat">
+        <h2>Stok pakan</h2>
+        <div><div class="val" id="stok">–</div><div class="sub" id="stokKet">Menunggu data</div></div>
+      </div>
+      <div class="bar" id="stokBar"><div></div></div>
+    </div>
+    <div class="card stat">
+      <h2>Isi mangkuk</h2>
+      <div><div class="val" id="mangkuk">–</div><div class="sub" id="mangkukKet">Menunggu data</div></div>
+    </div>
+    <div class="card stat">
+      <h2>Hewan</h2>
+      <div><div class="val" id="hewan" style="font-size:20px">–</div><div class="sub" id="modeKet">Mode: –</div></div>
+    </div>
+  </section>
+
+  <!-- Kolom kiri -->
+  <div class="col">
+    <section class="card">
+      <h2>Kontrol</h2>
+      <div class="actions">
+        <button id="btnPakan">Beri pakan sekarang</button>
+        <button id="btnIsiUlang" class="ghost">Mode isi ulang</button>
+        <button id="btnPing" class="ghost">Uji latensi</button>
+      </div>
+      <p class="muted" id="latensi">Latensi: belum diuji</p>
+    </section>
+
+    <section class="card">
+      <h2>Notifikasi</h2>
+      <ul id="log"><li class="muted">Belum ada notifikasi</li></ul>
+    </section>
+
+    <section class="card">
+      <h2>Riwayat pemberian pakan</h2>
+      <table>
+        <thead><tr><th>Waktu</th><th>Sumber</th><th>Awal</th><th>Akhir</th><th>Target</th><th>Status</th></tr></thead>
+        <tbody id="tabelPakan"><tr><td colspan="6" class="muted">Memuat…</td></tr></tbody>
+      </table>
+    </section>
+  </div>
+
+  <!-- Kolom kanan -->
+  <div class="col">
+    <section class="card">
+      <h2>Pengaturan</h2>
+      <div class="form">
+        <div>
+          <label for="ukuran">Ukuran hewan</label>
+          <select id="ukuran">
+            <option value="kecil">Kecil (30 g)</option>
+            <option value="sedang">Sedang (50 g)</option>
+            <option value="besar">Besar (80 g)</option>
+            <option value="custom">Atur sendiri</option>
+          </select>
+        </div>
+        <div>
+          <label for="porsi">Porsi per makan (gram)</label>
+          <input id="porsi" type="number" inputmode="numeric" min="5" max="200" step="5" value="50">
+        </div>
+        <div>
+          <label for="batasStok">Peringatan stok di bawah (%)</label>
+          <input id="batasStok" type="number" inputmode="numeric" min="5" max="80" value="20">
+        </div>
+        <div>
+          <label for="timeout">Notifikasi jika hewan tidak datang (menit)</label>
+          <input id="timeout" type="number" inputmode="numeric" min="5" max="240" value="30">
+        </div>
+      </div>
+      <hr class="sep">
+      <label>Jadwal makan (maks. 6)</label>
+      <div id="jadwalList"></div>
+      <div class="actions">
+        <button id="btnTambahJadwal" class="ghost">+ Tambah jadwal</button>
+        <button id="btnSimpan">Simpan pengaturan</button>
+      </div>
+      <p class="muted" id="simpanKet"></p>
+    </section>
+
+    <section class="card">
+      <h2>Riwayat hewan</h2>
+      <table>
+        <thead><tr><th>Waktu</th><th>Kejadian</th></tr></thead>
+        <tbody id="tabelHewan"><tr><td colspan="2" class="muted">Memuat…</td></tr></tbody>
+      </table>
+    </section>
+  </div>
+</main>
+
+<!-- Tombol cepat (hanya muncul di HP) -->
+<nav class="dock" aria-label="Aksi cepat">
+  <button id="dockPakan">Beri pakan</button>
+  <button id="dockIsiUlang" class="ghost">Isi ulang</button>
+</nav>
+
+<script>
+// ================= KONFIGURASI =================
+const MQTT_URL  = "wss://broker.hivemq.com:8884/mqtt";   // broker publik gratis
+const MQTT_USER = "";                                     // broker publik: tanpa login
+const MQTT_PASS = "";
+const P = "iriskel5-d79050/smartfeeder/";                 // awalan topik, HARUS sama dengan config.h
+const firebaseConfig = {
+  // Realtime Database cukup databaseURL. Kalau muncul error soal apiKey,
+  // salin apiKey dari Project settings > Your apps > Web.
+  databaseURL: "https://irisk5-default-rtdb.asia-southeast1.firebasedatabase.app",
+  projectId: "irisk5"
+};
+const PORSI_UKURAN = { kecil: 30, sedang: 50, besar: 80 };
+
+// ================= UTILITAS =================
+const $ = id => document.getElementById(id);
+let batasStok = 20, modeIsiUlang = false;
+
+const jam = (d = new Date()) =>
+  d.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+const tanggalJam = detik =>
+  new Date(detik * 1000).toLocaleString("id-ID", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
+
+function tambahNotif(teks) {
+  const ul = $("log");
+  if (ul.firstElementChild && ul.firstElementChild.classList.contains("muted")) ul.innerHTML = "";
+  const li = document.createElement("li");
+  const t = document.createElement("time"); t.textContent = jam();
+  const s = document.createElement("span"); s.textContent = teks;
+  li.append(t, s);
+  if (/habis|belum datang|cek stok|gagal/i.test(teks)) li.classList.add("warn");
+  ul.prepend(li);
+  while (ul.children.length > 30) ul.lastChild.remove();
+}
+
+function isiTabel(tbody, header, baris) {
+  tbody.innerHTML = "";
+  if (!baris.length) {
+    const tr = document.createElement("tr"), td = document.createElement("td");
+    td.colSpan = header.length; td.className = "muted"; td.textContent = "Belum ada data";
+    tr.append(td); tbody.append(tr); return;
+  }
+  baris.forEach(sel => {
+    const tr = document.createElement("tr");
+    sel.forEach((v, i) => {
+      const td = document.createElement("td");
+      td.dataset.label = header[i];            // label kolom untuk tampilan HP
+      if (typeof v === "object" && v) { td.textContent = v.teks; td.className = v.kelas; }
+      else td.textContent = v;
+      tr.append(td);
+    });
+    tbody.append(tr);
+  });
+}
+
+// ================= MQTT: data realtime & perintah =================
+const mq = mqtt.connect(MQTT_URL, {
+  ...(MQTT_USER ? { username: MQTT_USER, password: MQTT_PASS } : {}),
+  clientId: "web-" + Math.random().toString(16).slice(2, 8),
+  reconnectPeriod: 3000, connectTimeout: 10000
+});
+
+mq.on("connect", () => {
+  $("pillWeb").textContent = "Web: tersambung"; $("pillWeb").className = "pill on";
+  mq.subscribe(["stok", "mangkuk", "hewan", "status", "mode", "online", "pong"].map(t => P + t));
+});
+mq.on("close", () => { $("pillWeb").textContent = "Web: terputus"; $("pillWeb").className = "pill off"; });
+mq.on("error", e => tambahNotif("Koneksi MQTT gagal: " + e.message));
+
+const labelHewan = { datang: "Sudah datang", menunggu: "Menunggu", tidak_datang: "Belum datang", pergi: "Sudah pergi" };
+
+mq.on("message", (topic, buf) => {
+  const s = buf.toString();
+  switch (topic.slice(P.length)) {
+    case "stok": {
+      const v = Number(s);
+      if (v < 0) break;
+      $("stok").textContent = v + "%";
+      $("stokBar").firstElementChild.style.width = v + "%";
+      $("stokBar").classList.toggle("low", v < batasStok);
+      $("stokKet").textContent = v < batasStok ? "Hampir habis, segera isi" : "Aman";
+      break;
+    }
+    case "mangkuk":
+      $("mangkuk").textContent = s + " g";
+      $("mangkukKet").textContent = Number(s) < 5 ? "Kosong" : "Berisi pakan";
+      break;
+    case "hewan":
+      $("hewan").textContent = labelHewan[s] || s;
+      break;
+    case "mode":
+      modeIsiUlang = s === "isi_ulang";
+      $("modeKet").textContent = "Mode: " + (modeIsiUlang ? "isi ulang" : "normal");
+      $("btnIsiUlang").textContent = modeIsiUlang ? "Selesai isi ulang" : "Mode isi ulang";
+      $("dockIsiUlang").textContent = modeIsiUlang ? "Selesai" : "Isi ulang";
+      break;
+    case "online":
+      $("pillAlat").textContent = "Alat: " + s;
+      $("pillAlat").className = "pill " + (s === "online" ? "on" : "off");
+      break;
+    case "status":
+      tambahNotif(s);
+      break;
+    case "pong": {
+      const rtt = Date.now() - Number(s);
+      $("latensi").textContent = `Latensi pulang-pergi ${rtt} ms (satu arah ±${Math.round(rtt / 2)} ms)`;
+      break;
+    }
+  }
+});
+
+function beriPakan() {
+  mq.publish(P + "feed", String($("porsi").value));
+  tambahNotif("Perintah beri pakan dikirim (" + $("porsi").value + " g)");
+}
+function toggleIsiUlang() { mq.publish(P + "isiulang", modeIsiUlang ? "off" : "on"); }
+
+$("btnPakan").onclick = beriPakan;
+$("dockPakan").onclick = beriPakan;
+$("btnIsiUlang").onclick = toggleIsiUlang;
+$("dockIsiUlang").onclick = toggleIsiUlang;
+$("btnPing").onclick = () => mq.publish(P + "ping", String(Date.now()));
+
+// ================= Firebase: pengaturan & riwayat =================
+firebase.initializeApp(firebaseConfig);
+const db = firebase.database();
+
+function barisJadwal(nilai = "07:00") {
+  const list = $("jadwalList");
+  if (list.children.length >= 6) return;
+  const row = document.createElement("div"); row.className = "jadwal-row";
+  const inp = document.createElement("input"); inp.type = "time"; inp.value = nilai;
+  inp.setAttribute("aria-label", "Jam makan");
+  const del = document.createElement("button"); del.className = "ghost"; del.textContent = "Hapus";
+  del.onclick = () => row.remove();
+  row.append(inp, del); list.append(row);
+}
+$("btnTambahJadwal").onclick = () => barisJadwal("12:00");
+
+$("ukuran").onchange = () => {
+  const u = $("ukuran").value;
+  if (PORSI_UKURAN[u]) $("porsi").value = PORSI_UKURAN[u];
+};
+$("porsi").oninput = () => {
+  const cocok = Object.entries(PORSI_UKURAN).find(([, g]) => g === Number($("porsi").value));
+  $("ukuran").value = cocok ? cocok[0] : "custom";
+};
+
+db.ref("smartfeeder/pengaturan").once("value").then(snap => {
+  const c = snap.val() || {};
+  $("ukuran").value = c.ukuran_hewan || "sedang";
+  $("porsi").value = c.porsi_gram || 50;
+  $("batasStok").value = c.batas_stok_persen || 20;
+  $("timeout").value = c.timeout_hewan_menit || 30;
+  batasStok = Number($("batasStok").value);
+  (c.jadwal && c.jadwal.length ? c.jadwal : ["07:00", "18:00"]).forEach(j => barisJadwal(j));
+}).catch(e => $("simpanKet").textContent = "Gagal memuat pengaturan: " + e.message);
+
+$("btnSimpan").onclick = () => {
+  const jadwal = [...document.querySelectorAll("#jadwalList input")].map(i => i.value).filter(Boolean).sort();
+  const data = {
+    ukuran_hewan: $("ukuran").value,
+    porsi_gram: Number($("porsi").value),
+    batas_stok_persen: Number($("batasStok").value),
+    timeout_hewan_menit: Number($("timeout").value),
+    jadwal: [...new Set(jadwal)]
+  };
+  $("btnSimpan").disabled = true;
+  db.ref("smartfeeder/pengaturan").set(data).then(() => {
+    batasStok = data.batas_stok_persen;
+    mq.publish(P + "reload", "1");              // minta ESP32 mengambil pengaturan baru
+    $("simpanKet").textContent = "Tersimpan " + jam() + ". Alat memperbarui pengaturan.";
+  }).catch(e => {
+    $("simpanKet").textContent = "Gagal menyimpan: " + e.message;
+  }).finally(() => $("btnSimpan").disabled = false);
+};
+
+const HEAD_PAKAN = ["Waktu", "Sumber", "Awal", "Akhir", "Target", "Status"];
+db.ref("smartfeeder/log_pakan").limitToLast(10).on("value", snap => {
+  const rows = [];
+  snap.forEach(ch => {
+    const d = ch.val();
+    rows.unshift([
+      tanggalJam(d.waktu), d.sumber,
+      (d.gram_awal ?? "–") + " g",
+      d.gram_akhir != null ? d.gram_akhir + " g" : "–",
+      (d.target_gram ?? "–") + " g",
+      { teks: d.status, kelas: "st-" + d.status }
+    ]);
+  });
+  isiTabel($("tabelPakan"), HEAD_PAKAN, rows);
+});
+
+const HEAD_HEWAN = ["Waktu", "Kejadian"];
+const labelKejadian = { datang: "Hewan datang", tidak_datang: "Hewan tidak datang" };
+db.ref("smartfeeder/log_hewan").limitToLast(10).on("value", snap => {
+  const rows = [];
+  snap.forEach(ch => {
+    const d = ch.val();
+    rows.unshift([tanggalJam(d.waktu), { teks: labelKejadian[d.kejadian] || d.kejadian, kelas: "st-" + d.kejadian }]);
+  });
+  isiTabel($("tabelHewan"), HEAD_HEWAN, rows);
+});
+</script>
+</body>
+</html>
