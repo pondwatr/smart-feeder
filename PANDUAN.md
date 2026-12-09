@@ -11,20 +11,20 @@ Urutan kerja yang disarankan: rakit rangkaian → uji komponen pakai `uji_kompon
 
 ---
 
-## 1. Broker MQTT (EMQX publik, gratis)
+## 1. Broker MQTT (HiveMQ publik, gratis)
 
-Dipakai broker publik **broker.emqx.io**: tanpa daftar, tanpa username/password.
+Dipakai broker publik **broker.hivemq.com**: tanpa daftar, tanpa username/password.
 
 | Dipakai oleh | Alamat | Port |
 |---|---|---|
-| ESP32 | `broker.emqx.io` | `8883` (TLS). Kalau jaringan memblokir port 8883, ganti `MQTT_PORT` ke `1883` dan ubah `WiFiClientSecure netMqtt` ke `WiFiClient netMqtt` (hapus `netMqtt.setInsecure()`) |
-| Website | `wss://broker.emqx.io:8884/mqtt` | `8884` (WebSocket TLS, wajib karena Google Sites memakai HTTPS) |
+| ESP32 | `broker.hivemq.com` | `8883` (TLS). Kalau jaringan memblokir port 8883, ganti `MQTT_PORT` ke `1883` dan ubah `WiFiClientSecure netMqtt` ke `WiFiClient netMqtt` (hapus baris `netMqtt.setInsecure()`) |
+| Website | `wss://broker.hivemq.com:8884/mqtt` | `8884` (WebSocket TLS, wajib karena Google Sites memakai HTTPS) |
 
 Karena broker ini dipakai bersama secara publik, semua topik memakai awalan unik:
 `irisk5_feeder/...`
 Awalan ini sudah terisi di `src/main.cpp` (konstanta `T_...`) dan `web/dashboard.html` (konstanta `P`). Jika diganti, pastikan sama di keduanya.
 
-Uji broker tanpa alat: gunakan klien MQTT WebSocket (misalnya MQTTX Web / EMQX WebSocket client) ke `wss://broker.emqx.io:8884/mqtt`, lalu subscribe `irisk5_feeder/#`. Semua pesan alat dan dashboard akan terlihat di sana.
+Uji broker tanpa alat: gunakan HiveMQ WebSocket Client (`hivemq.com/demos/websocket-client`) ke `broker.hivemq.com` port `8884`, lalu subscribe `irisk5_feeder/#`. Semua pesan alat dan dashboard akan terlihat di sana.
 
 ---
 
@@ -75,8 +75,10 @@ smartfeeder/
 Perintah Serial Monitor pada firmware utama (`main.cpp`):
 - `f` = beri pakan manual
 - `i` = toggle mode isi ulang (60 dtk)
-- `t` = tare timbangan
-- `k` = cetak nilai mentah HX711, gram, dan jarak HC-SR04
+- `t` = tare timbangan (`0 g`)
+- `c` = kalibrasi cepat beban `213 g` (Samsung A55 5G) dan simpan permanen ke flash NVS
+- `r` = reset skala ke default (`482.43`)
+- `k` = cetak nilai mentah HX711, gram, skala aktif, dan jarak HC-SR04
 
 ---
 
@@ -98,7 +100,7 @@ Perintah Serial Monitor pada firmware utama (`main.cpp`):
 
 ## 5. Pasang Dashboard di Google Sites
 
-1. `web/dashboard.html` sudah memakai broker `wss://broker.emqx.io:8884/mqtt`, prefix `irisk5_feeder/`, Firebase RTDB, serta dukungan skala mangkuk hingga `5000 g`.
+1. `web/dashboard.html` sudah memakai broker `wss://broker.hivemq.com:8884/mqtt`, prefix `irisk5_feeder/`, Firebase RTDB, serta dukungan skala mangkuk hingga `5000 g`.
 2. Di Google Sites, pilih **Halaman → `+` → Sematkan halaman penuh (*Full page embed*)** → **Tambahkan sematan → Kode sematan**, lalu tempel seluruh isi `web/dashboard.html`.
    *(Menggunakan Full page embed membuat tampilan penuh di Desktop dan layar penuh responsif di Mobile tanpa terpotong.)*
 3. **Publikasikan** situs, lalu cek indikator header: `MQTT: terhubung` dan `Alat: online`.
@@ -119,6 +121,9 @@ Perintah Serial Monitor pada firmware utama (`main.cpp`):
 | `irisk5_feeder/isiulang` | web → ESP32 | `on` / `off` Mode Isi Ulang (60 dtk) |
 | `irisk5_feeder/cfg_sync` | web → ESP32 | Payload JSON pengaturan langsung ke ESP32 |
 | `irisk5_feeder/reload` | web → ESP32 | Minta ESP32 muat ulang pengaturan dari Firebase |
+| `irisk5_feeder/tare` | web → ESP32 | Nol-kan timbangan mangkuk ke `0 g` |
+| `irisk5_feeder/kalibrasi` | web → ESP32 | Kalibrasi beban (`"213"`, kosong = `213 g`, atau `"reset"`) dan simpan ke NVS |
+| `irisk5_feeder/kalibrasi_info` | ESP32 → web (retained) | JSON status kalibrasi (`skala`, `offset`, `berat_default`, `status`, `pesan`) |
 | `irisk5_feeder/log_event` | ESP32 → web (fallback) | Cadangan kirim log ke Firebase jika HTTP POST ESP32 gagal |
 | `irisk5_feeder/ping` → `pong` | web → ESP32 → web | Uji latensi koneksi |
 

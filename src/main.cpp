@@ -3,12 +3,12 @@
 // Board  : ESP32-S3 N16R8 (PlatformIO, lihat platformio.ini)
 // Library: diunduh otomatis lewat lib_deps di platformio.ini
 //
-// Network : WiFi + MQTT (broker publik broker.emqx.io, TLS 8883)
+// Network : WiFi + MQTT (broker publik broker.hivemq.com, TLS 8883)
 // Data    : Firebase Realtime Database (REST API)
 //
 // Perintah Serial Monitor (pio device monitor, 115200):
-//   f = beri pakan   i = mode isi ulang on/off   t = tare timbangan
-//   k = tampilkan nilai mentah load cell (untuk kalibrasi)
+//   f = beri pakan   i = mode isi ulang on/off   t = tare timbangan (0 g)
+//   c = kalibrasi beban 213 g   r = reset skala   k = cek nilai mentah
 // =====================================================================
 #include <Arduino.h>
 #include <WiFi.h>
@@ -20,11 +20,12 @@
 #include <ESP32Servo.h>
 #include <HX711.h>
 #include <time.h>
+#include <math.h>
 
 // ---------------- GANTI SESUAI AKUN KALIAN ----------------
 const char* WIFI_SSID     = "Sadisal";
 const char* WIFI_PASS     = "00000000";
-const char* MQTT_HOST     = "broker.emqx.io";   // broker publik gratis
+const char* MQTT_HOST     = "broker.hivemq.com"; // broker publik gratis
 const int   MQTT_PORT     = 8883;
 const char* MQTT_USER     = "";   // broker publik: tanpa login
 const char* MQTT_PASS     = "";
@@ -38,7 +39,9 @@ const int PIN_IR = 15;
 const int PIN_SERVO = 16, PIN_BUZZER = 17;
 
 // ---------------- KALIBRASI ALAT ----------------
-const float SKALA_LOADCELL    = 482.43; // hasil kalibrasi HP Samsung A55 5G (213 g)
+const float SKALA_LOADCELL_DEFAULT  = 482.43; // hasil kalibrasi HP Samsung A55 5G (213 g)
+const float BERAT_KALIBRASI_DEFAULT = 213.0;  // bobot acuan default (Samsung A55 5G tanpa casing)
+float       skalaLoadcell           = SKALA_LOADCELL_DEFAULT;
 const float JARAK_PENUH_CM    = 4.0;    // sensor -> permukaan pakan saat wadah penuh
 const float JARAK_KOSONG_CM   = 16.5;   // jarak kosong aktual (terbaca ~16.7 cm)
 const float HISTERESIS_STOK   = 5.0;    // alarm baru padam jika stok >= batas + 5%
@@ -71,8 +74,11 @@ const char* T_FEED      = "irisk5_feeder/feed";
 const char* T_ISIULANG  = "irisk5_feeder/isiulang";
 const char* T_RELOAD    = "irisk5_feeder/reload";
 const char* T_PING      = "irisk5_feeder/ping";
-const char* T_CFG_SYNC  = "irisk5_feeder/cfg_sync";
-const char* T_LOG_EVENT = "irisk5_feeder/log_event";
+const char* T_CFG_SYNC       = "irisk5_feeder/cfg_sync";
+const char* T_LOG_EVENT      = "irisk5_feeder/log_event";
+const char* T_TARE           = "irisk5_feeder/tare";
+const char* T_KALIBRASI      = "irisk5_feeder/kalibrasi";
+const char* T_KALIBRASI_INFO = "irisk5_feeder/kalibrasi_info";
 
 // ---------------- PENGATURAN (dari Firebase) ----------------
 const int MAKS_JADWAL = 6;
@@ -96,6 +102,8 @@ bool  katupTerbuka = false, hewanTercatat = false, menungguHewan = false;
 bool  alarmAktif = false, modeIsiUlangSebelumnya = false;
 bool  perintahPakan = false, perluMuatUlang = false;
 float porsiPerintah = 0;
+bool  perintahTare = false, perintahKalibrasi = false, perintahResetKalibrasi = false;
+float beratKalibrasiPerintah = BERAT_KALIBRASI_DEFAULT;
 unsigned long waktuTutup = 0, irMulai = 0, irTerakhirAda = 0, waktuPakan = 0;
 unsigned long isiUlangSampai = 0, alarmTerakhir = 0, logStokTerakhir = 0;
 unsigned long kirimTerakhir = 0, muatTerakhir = 0, bacaStokTerakhir = 0;
@@ -200,6 +208,78 @@ bool irAdaObjek() {
 }
 
 // =====================================================================
+// Kalibrasi & Tare Load Cell (disimpan ke NVS & dilaporkan ke MQTT)
+// =====================================================================
+void kirimInfoKalibrasi(const char* status, const String& pesan, float beratAcuan = 0, double delta = 0, float gramCek = -1) {
+  JsonDocument doc;
+  doc["skala"]         = round(skalaLoadcell * 100.0) / 100.0;
+  doc["offset"]        = timbangan.get_offset();
+  doc["berat_default"] = BERAT_KALIBRASI_DEFAULT;
+  doc["status"]        = status;
+  doc["pesan"]         = pesan;
+  if (beratAcuan > 0) {
+    doc["berat_acuan"] = beratAcuan;
+    doc["delta"]       = round(delta);
+  }
+  if (gramCek >= 0) {
+    doc["gram_terbaca"] = round(gramCek * 10.0) / 10.0;
+  }
+  String out;
+  serializeJson(doc, out);
+  publish(T_KALIBRASI_INFO, out, true);
+}
+
+void jalankanTare() {
+  if (!timbangan.wait_ready_timeout(500)) {
+    kirimInfoKalibrasi("gagal", "Sensor HX711 tidak merespons saat tare");
+    kirimStatus("Tare gagal: HX711 tidak siap");
+    return;
+  }
+  timbangan.tare(10);
+  gramTerakhir = 0;
+  publish(T_MANGKUK, "0", true);
+  kirimInfoKalibrasi("tare_ok", "Timbangan di-nolkan (0 g), siap taruh beban kalibrasi");
+  kirimStatus("Timbangan berhasil di-tare (0 g)");
+}
+
+void jalankanKalibrasi(float beratAcuan) {
+  if (beratAcuan < 5.0f || beratAcuan > MAX_MANGKUK_GRAM) beratAcuan = BERAT_KALIBRASI_DEFAULT;
+  if (!timbangan.wait_ready_timeout(500)) {
+    kirimInfoKalibrasi("gagal", "Sensor HX711 tidak merespons saat kalibrasi");
+    kirimStatus("Kalibrasi gagal: HX711 tidak siap");
+    return;
+  }
+  double delta = timbangan.get_value(10);
+  if (fabs(delta) < 2000.0) {
+    kirimInfoKalibrasi("gagal", "Beban terlalu kecil/kosong. Tare saat kosong, taruh beban (mis. HP 213 g), lalu Kalibrasi", beratAcuan, delta);
+    kirimStatus("Kalibrasi gagal: beban belum terdeteksi");
+    return;
+  }
+  float skalaBaru = (float)(delta / beratAcuan);
+  if (isnan(skalaBaru) || fabs(skalaBaru) < 10.0f) {
+    kirimInfoKalibrasi("gagal", "Nilai skala tidak valid, ulangi Tare & Kalibrasi", beratAcuan, delta);
+    return;
+  }
+  skalaLoadcell = skalaBaru;
+  timbangan.set_scale(skalaLoadcell);
+  pref.putFloat("skala", skalaLoadcell);
+  float cekGram = bacaGram(5);
+  gramTerakhir = cekGram;
+  publish(T_MANGKUK, String((long)round(cekGram)), true);
+  String msg = "Kalibrasi berhasil (" + String((long)round(beratAcuan)) + " g), skala=" + String(skalaLoadcell, 2);
+  kirimInfoKalibrasi("kalibrasi_ok", msg, beratAcuan, delta, cekGram);
+  kirimStatus(msg);
+}
+
+void resetKalibrasi() {
+  skalaLoadcell = SKALA_LOADCELL_DEFAULT;
+  timbangan.set_scale(skalaLoadcell);
+  pref.putFloat("skala", skalaLoadcell);
+  kirimInfoKalibrasi("reset_ok", "Skala dikembalikan ke default " + String(skalaLoadcell, 2));
+  kirimStatus("Skala load cell di-reset ke default (" + String(skalaLoadcell, 2) + ")");
+}
+
+// =====================================================================
 // Firebase (REST API)
 // =====================================================================
 String urlFirebase(const String& path) {
@@ -291,6 +371,19 @@ void onMqtt(char* topik, byte* payload, unsigned int panjang) {
     terapkanPengaturan(isi);
     pref.putString("cfg", isi);
     Serial.println("[CFG] Sinkron dari MQTT cfg_sync");
+  } else if (t == T_TARE) {
+    perintahTare = true;
+  } else if (t == T_KALIBRASI) {
+    String clean = isi;
+    clean.trim();
+    clean.toLowerCase();
+    if (clean == "reset") {
+      perintahResetKalibrasi = true;
+    } else {
+      float w = clean.toFloat();
+      beratKalibrasiPerintah = (w >= 5.0f && w <= MAX_MANGKUK_GRAM) ? w : BERAT_KALIBRASI_DEFAULT;
+      perintahKalibrasi = true;
+    }
   }
 }
 
@@ -312,7 +405,10 @@ void sambungMqtt() {
     mqtt.subscribe(T_RELOAD);
     mqtt.subscribe(T_PING);
     mqtt.subscribe(T_CFG_SYNC);
+    mqtt.subscribe(T_TARE);
+    mqtt.subscribe(T_KALIBRASI);
     publish(T_MODE, modeIsiUlang() ? "isi_ulang" : "normal", true);
+    kirimInfoKalibrasi("siap", "Skala aktif " + String(skalaLoadcell, 2));
   } else {
     Serial.printf("gagal (state %d)\n", mqtt.state());
   }
@@ -473,8 +569,10 @@ void cekSerial() {
   char c = Serial.read();
   if (c == 'f') beriPakan("manual", cfg.porsiGram);
   if (c == 'i') isiUlangSampai = modeIsiUlang() ? 0 : millis() + ISI_ULANG_MS;
-  if (c == 't') { timbangan.tare(); Serial.println("Timbangan di-tare"); }
-  if (c == 'k') Serial.printf("Kalibrasi -> Raw HX711: %.1f | Gram: %.1f g | Jarak HC-SR04: %.1f cm\n", timbangan.get_value(10), timbangan.get_units(5), bacaJarakCm());
+  if (c == 't') jalankanTare();
+  if (c == 'c') jalankanKalibrasi(BERAT_KALIBRASI_DEFAULT);
+  if (c == 'r') resetKalibrasi();
+  if (c == 'k') Serial.printf("Kalibrasi -> Raw HX711: %.1f | Gram: %.1f g | Skala: %.2f | Jarak HC-SR04: %.1f cm\n", timbangan.get_value(10), timbangan.get_units(5), skalaLoadcell, bacaJarakCm());
 }
 
 // =====================================================================
@@ -492,13 +590,16 @@ void setup() {
   delay(400);
   servo.detach();
 
+  pref.begin("feeder", false);
+  skalaLoadcell = pref.getFloat("skala", SKALA_LOADCELL_DEFAULT);
+  if (isnan(skalaLoadcell) || fabs(skalaLoadcell) < 10.0f) skalaLoadcell = SKALA_LOADCELL_DEFAULT;
+
   timbangan.begin(PIN_HX_DT, PIN_HX_SCK);
-  timbangan.set_scale(SKALA_LOADCELL);
+  timbangan.set_scale(skalaLoadcell);
 
   // pengaturan bawaan sebelum Firebase terbaca
   cfg.jadwal[0] = "07:00"; cfg.jadwal[1] = "18:00"; cfg.jumlahJadwal = 2;
   cfg.porsiGram = 50; cfg.batasStok = 20; cfg.timeoutHewanMenit = 30;
-  pref.begin("feeder", false);
 
   WiFi.mode(WIFI_STA);
   WiFi.setAutoReconnect(true);
@@ -519,9 +620,10 @@ void setup() {
   sambungMqtt();
   if (timbangan.wait_ready_timeout(1000)) {
     timbangan.tare(10);                   // tare setelah warm-up singkat (mangkuk kosong)
+    kirimInfoKalibrasi("siap", "Skala aktif " + String(skalaLoadcell, 2));
     Serial.println("[HX711] Timbangan di-tare siap");
   }
-  Serial.println("Smart Feeder siap. Perintah: f, i, t, k");
+  Serial.printf("Smart Feeder siap (skala %.2f). Perintah: f, i, t, c, r, k\n", skalaLoadcell);
 }
 
 void loop() {
@@ -532,6 +634,18 @@ void loop() {
   if (perintahPakan) {
     perintahPakan = false;
     beriPakan("manual", porsiPerintah > 0 ? porsiPerintah : cfg.porsiGram);
+  }
+  if (perintahTare) {
+    perintahTare = false;
+    jalankanTare();
+  }
+  if (perintahKalibrasi) {
+    perintahKalibrasi = false;
+    jalankanKalibrasi(beratKalibrasiPerintah);
+  }
+  if (perintahResetKalibrasi) {
+    perintahResetKalibrasi = false;
+    resetKalibrasi();
   }
   if (perluMuatUlang || millis() - muatTerakhir > MUAT_ULANG_MS) {
     perluMuatUlang = false;

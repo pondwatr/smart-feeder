@@ -11,7 +11,7 @@ Sistem pemberi pakan hewan otomatis berbasis **ESP32-S3 N16R8** yang terhubung r
 - **Penjadwalan Harian Otomatis (NTP WIB):** Hingga 6 jadwal harian; otomatis **dilewati** bila di mangkuk masih tersisa pakan `>= 5 g` agar makanan tidak meluap.
 - **Notifikasi Buzzer:** `3x beep` berulang saat stok pakan rendah/habis, dan `1x beep` setiap selesai memberi pakan.
 - **Mode Isi Ulang (60 detik):** Menonaktifkan alarm buzzer & sensor IR sementara saat pemilik mengisi wadah (aktif lewat tombol web atau otomatis saat stok melonjak `> 15%`).
-- **Dashboard Web & Riwayat Kejadian:** Kontrol realtime via **EMQX (`wss://broker.emqx.io:8884/mqtt`)** dengan penyimpanan pengaturan & log (`log_pakan`, `log_hewan`, `log_stok`) ke **Firebase RTDB**.
+- **Dashboard Web & Riwayat Kejadian:** Kontrol realtime via **HiveMQ (`wss://broker.hivemq.com:8884/mqtt`)** dengan penyimpanan pengaturan & log (`log_pakan`, `log_hewan`, `log_stok`) ke **Firebase RTDB**.
 
 ---
 
@@ -42,10 +42,10 @@ smart-feeder-pio/
 
 ---
 
-## Topik MQTT (`broker.emqx.io`)
+## Topik MQTT (`broker.hivemq.com`)
 
-- **ESP32 (TLS):** `broker.emqx.io:8883`
-- **Web Dashboard (WSS):** `wss://broker.emqx.io:8884/mqtt`
+- **ESP32 (TLS):** `broker.hivemq.com:8883`
+- **Web Dashboard (WSS):** `wss://broker.hivemq.com:8884/mqtt`
 - **Prefix Topik:** `irisk5_feeder/`
 
 | Topik | Arah | Fungsi |
@@ -60,6 +60,9 @@ smart-feeder-pio/
 | `irisk5_feeder/isiulang` | Web → ESP32 | Aktif/matikan Mode Isi Ulang (`on`/`off`) |
 | `irisk5_feeder/cfg_sync` | Web → ESP32 | Sinkronisasi JSON pengaturan langsung |
 | `irisk5_feeder/reload` | Web → ESP32 | Muat ulang pengaturan dari Firebase |
+| `irisk5_feeder/tare` | Web → ESP32 | Nol-kan timbangan mangkuk (`0 g`) |
+| `irisk5_feeder/kalibrasi` | Web → ESP32 | Kalibrasi beban (mis. `"213"`, kosong = `213 g`, atau `"reset"`) |
+| `irisk5_feeder/kalibrasi_info` | ESP32 → Web | Status kalibrasi JSON (`skala`, `offset`, `status`, `pesan`) |
 
 ---
 

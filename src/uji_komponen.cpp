@@ -20,7 +20,7 @@
 // ---------------- KONFIGURASI JARINGAN ----------------
 const char* WIFI_SSID    = "Sadisal";
 const char* WIFI_PASS    = "00000000";
-const char* MQTT_HOST    = "broker.emqx.io";
+const char* MQTT_HOST    = "broker.hivemq.com";
 const int   MQTT_PORT    = 8883;
 const char* FIREBASE_URL = "https://irisk5-default-rtdb.asia-southeast1.firebasedatabase.app";
 
@@ -245,14 +245,14 @@ void ujiKoneksi() {
     Serial.println("[FIREBASE] Gagal memulai koneksi HTTP.");
   }
 
-  Serial.println("[KONEKSI] 4/4 Tes MQTT TLS ke broker.emqx.io:8883...");
+  Serial.println("[KONEKSI] 4/4 Tes MQTT TLS ke broker.hivemq.io:8883...");
   WiFiClientSecure netMqtt;
   netMqtt.setInsecure();
   PubSubClient mqtt(netMqtt);
   mqtt.setServer(MQTT_HOST, MQTT_PORT);
   String id = "feeder-uji-" + String((uint32_t)ESP.getEfuseMac(), HEX);
   if (mqtt.connect(id.c_str())) {
-    Serial.println("[MQTT] OK tersambung ke broker.emqx.io:8883");
+    Serial.println("[MQTT] OK tersambung ke broker.hivemq.io:8883");
     mqtt.disconnect();
   } else {
     Serial.printf("[MQTT] GAGAL (state %d)\n", mqtt.state());
