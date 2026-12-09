@@ -1,430 +1,2180 @@
+<!-- Smart Feeder Dashboard - Kelompok 5. Tempel seluruh isi file ini di Google Sites: Sisipkan > Sematkan > Kode sematan -->
 <!DOCTYPE html>
 <html lang="id">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Smart Feeder – Kelompok 5</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Smart Feeder — Kelompok 5</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
 <style>
   :root {
-    --bg:#f5f4f0; --card:#ffffff; --ink:#1d2125; --muted:#64696f; --line:#e3e1db;
-    --accent:#1f6f5c; --accent-soft:#e4f0ec; --warn:#a8501c; --warn-soft:#f8e9df; --ok:#2b7a3d;
-    --radius:14px; --gap:14px;
-  }
-  * { box-sizing:border-box; }
-  html { -webkit-text-size-adjust:100%; }
-  body { margin:0; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
-         background:var(--bg); color:var(--ink); font-size:15px; line-height:1.45; }
-
-  /* ---------- Kerangka ---------- */
-  .top { position:sticky; top:0; z-index:5; background:rgba(245,244,240,.92);
-         backdrop-filter:blur(8px); border-bottom:1px solid var(--line); }
-  .top-in { max-width:1200px; margin:0 auto; padding:12px 16px;
-            display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; }
-  h1 { font-size:19px; margin:0; }
-  .pills { display:flex; gap:6px; flex-wrap:wrap; }
-  .pill { font-size:12px; padding:4px 10px; border-radius:999px; background:#ebe9e4; color:var(--muted); white-space:nowrap; }
-  .pill.on { background:var(--accent-soft); color:var(--ok); }
-  .pill.off { background:var(--warn-soft); color:var(--warn); }
-
-  main { max-width:1200px; margin:0 auto; padding:16px 16px 96px;
-         display:grid; gap:var(--gap); grid-template-columns:1fr; }
-  .col { display:grid; gap:var(--gap); align-content:start; min-width:0; }
-
-  .card { background:var(--card); border:1px solid var(--line); border-radius:var(--radius); padding:16px; min-width:0; }
-  h2 { font-size:14px; margin:0 0 12px; color:var(--muted); font-weight:600; }
-
-  /* ---------- Kartu status ---------- */
-  .stats { display:grid; gap:var(--gap); grid-template-columns:1fr; }
-  .stat { display:flex; align-items:center; justify-content:space-between; gap:12px; }
-  .stat h2 { margin:0; }
-  .stat .val { font-size:26px; font-weight:700; font-variant-numeric:tabular-nums; text-align:right; }
-  .stat .sub { color:var(--muted); font-size:13px; text-align:right; }
-  .bar { height:8px; background:#ecebe6; border-radius:4px; overflow:hidden; margin-top:10px; }
-  .bar > div { height:100%; width:0; background:var(--accent); transition:width .4s; }
-  .bar.low > div { background:var(--warn); }
-
-  /* ---------- Kontrol ---------- */
-  .actions { display:flex; gap:8px; flex-wrap:wrap; }
-  button { font:inherit; font-weight:600; border:1px solid var(--accent); background:var(--accent); color:#fff;
-           padding:10px 16px; border-radius:10px; cursor:pointer; min-height:44px; }
-  button.ghost { background:#fff; color:var(--accent); }
-  button:disabled { opacity:.5; cursor:not-allowed; }
-  button:focus-visible, input:focus-visible, select:focus-visible { outline:3px solid #9cc9bd; outline-offset:2px; }
-  .muted { color:var(--muted); font-size:13px; margin:10px 0 0; }
-
-  /* ---------- Form ---------- */
-  .form { display:grid; gap:12px; grid-template-columns:1fr; }
-  label { display:block; font-size:13px; color:var(--muted); margin-bottom:4px; }
-  input, select { width:100%; font:inherit; font-size:16px; padding:8px 10px; border:1px solid var(--line);
-                  border-radius:10px; background:#fff; min-height:44px; color:var(--ink); }
-  .jadwal-row { display:flex; gap:8px; margin-bottom:8px; }
-  .jadwal-row input { flex:1; }
-  .jadwal-row button { flex:none; }
-  .sep { border:0; border-top:1px solid var(--line); margin:16px 0; }
-
-  /* ---------- Notifikasi ---------- */
-  #log { list-style:none; padding:0; margin:0; max-height:220px; overflow:auto; font-size:14px; }
-  #log li { padding:8px 0; border-bottom:1px solid var(--line); display:flex; gap:10px; }
-  #log li:last-child { border-bottom:0; }
-  #log time { color:var(--muted); font-variant-numeric:tabular-nums; flex:none; }
-  #log li.warn { color:var(--warn); font-weight:600; }
-
-  /* ---------- Tabel (jadi kartu di HP) ---------- */
-  table { width:100%; border-collapse:collapse; font-size:14px; }
-  th, td { text-align:left; padding:8px 6px; border-bottom:1px solid var(--line); }
-  th { color:var(--muted); font-weight:600; font-size:13px; }
-  .st-keluar { color:var(--ok); font-weight:600; }
-  .st-kurang, .st-tidak_datang { color:var(--warn); font-weight:600; }
-
-  @media (max-width:639px) {
-    thead { display:none; }
-    table, tbody, tr, td { display:block; width:100%; }
-    tr { padding:8px 0; border-bottom:1px solid var(--line); }
-    tr:last-child { border-bottom:0; }
-    td { border:0; padding:3px 0; display:flex; justify-content:space-between; gap:12px; }
-    td::before { content:attr(data-label); color:var(--muted); font-size:13px; }
-    td[colspan]::before { content:none; }
+    font-family: "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+    color: #1c2927;
+    background: #f5f6f2;
+    font-synthesis: none;
   }
 
-  /* ---------- Tombol cepat bawah (HP) ---------- */
-  .dock { position:fixed; left:0; right:0; bottom:0; z-index:6; padding:10px 16px calc(10px + env(safe-area-inset-bottom));
-          background:rgba(255,255,255,.95); border-top:1px solid var(--line); display:flex; gap:8px; }
-  .dock button { flex:1; }
-
-  /* ---------- Tablet ---------- */
-  @media (min-width:640px) {
-    .stats { grid-template-columns:repeat(3,1fr); }
-    .stat { display:block; }
-    .stat h2 { margin-bottom:8px; }
-    .stat .val, .stat .sub { text-align:left; }
-    .form { grid-template-columns:1fr 1fr; }
+  * {
+    box-sizing: border-box;
+    scrollbar-width: thin;
+    scrollbar-color: #b8c4bf transparent;
   }
 
-  /* ---------- Laptop: dua kolom, tombol cepat disembunyikan ---------- */
-  @media (min-width:960px) {
-    main { grid-template-columns:minmax(0,1fr) minmax(0,1fr); padding-bottom:32px; }
-    .stats { grid-column:1 / -1; }
-    .dock { display:none; }
-    h1 { font-size:21px; }
+  html {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    margin: 0;
+    min-width: 320px;
+    min-height: 100vh;
+    background: #f5f6f2;
+    color: #1c2927;
+  }
+
+  button, input { font: inherit; }
+  button { cursor: pointer; }
+  button:focus-visible, input:focus-visible {
+    outline: 2px solid #0d9488;
+    outline-offset: 2px;
+  }
+
+  .hidden { display: none !important; }
+
+  .app {
+    min-height: 100vh;
+    padding: 24px 20px 26px;
+    background:
+      radial-gradient(circle at 6% 0%, rgba(13, 148, 136, .08), transparent 23rem),
+      radial-gradient(circle at 96% 42%, rgba(234, 88, 12, .05), transparent 25rem),
+      #f5f6f2;
+    transition: background .25s ease, color .25s ease;
+  }
+
+  .dashboard {
+    width: min(1120px, 100%);
+    margin: 0 auto;
+  }
+
+  /* Deep Forest-Teal Header */
+  .header {
+    overflow: hidden;
+    border-radius: 20px;
+    color: #ffffff;
+    background: linear-gradient(120deg, #0d3537, #0f3d3e 50%, #134e4a);
+    box-shadow: 0 16px 34px rgba(15, 61, 62, .18), inset 0 1px rgba(255, 255, 255, .08);
+    position: relative;
+  }
+
+  .header::after {
+    content: "";
+    position: absolute;
+    width: 290px;
+    height: 290px;
+    right: -90px;
+    top: -180px;
+    border-radius: 50%;
+    background: rgba(92, 224, 194, .08);
+    pointer-events: none;
+  }
+
+  .header-content {
+    min-height: 94px;
+    padding: 18px 22px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+  }
+
+  .brand {
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+
+  .brand-title {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 5px;
+    flex-wrap: wrap;
+  }
+
+  .brand-title h1 {
+    margin: 0;
+    font-size: 23px;
+    line-height: 1.1;
+    letter-spacing: -.5px;
+    font-weight: 800;
+    color: #ffffff;
+  }
+
+  .brand-title span {
+    padding: 4px 10px;
+    border: 1px solid rgba(255, 255, 255, .17);
+    border-radius: 99px;
+    background: rgba(255, 255, 255, .11);
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: .04em;
+    color: #ffffff;
+  }
+
+  .brand p {
+    margin: 0;
+    color: #bfe9dd;
+    font-size: 13px;
+  }
+
+  .header-actions {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .header-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 7px 11px;
+    border: 1px solid rgba(255, 255, 255, .16);
+    border-radius: 99px;
+    background: rgba(255, 255, 255, .1);
+    backdrop-filter: blur(8px);
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+    color: #f8fafc;
+  }
+
+  .status-dot, .sync-status i {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #58e8a4;
+    box-shadow: 0 0 0 3px rgba(88, 232, 164, .16);
+    display: inline-block;
+    flex-shrink: 0;
+  }
+
+  .dot-ok { background: #58e8a4 !important; box-shadow: 0 0 0 3px rgba(88, 232, 164, .18) !important; }
+  .dot-warn { background: #fbbf24 !important; box-shadow: 0 0 0 3px rgba(251, 191, 36, .2) !important; }
+  .dot-off { background: #f87171 !important; box-shadow: 0 0 0 3px rgba(248, 113, 113, .22) !important; }
+  .dot-neutral { background: #94a3b8 !important; box-shadow: 0 0 0 3px rgba(148, 163, 184, .18) !important; }
+
+  .header-pill.alert {
+    background: rgba(185, 28, 28, .48);
+    border-color: rgba(252, 165, 165, .38);
+  }
+
+  .theme-toggle {
+    width: 36px;
+    height: 36px;
+    display: grid;
+    place-items: center;
+    color: #ffffff;
+    border: 1px solid rgba(255, 255, 255, .18);
+    border-radius: 10px;
+    background: rgba(255, 255, 255, .11);
+    transition: background .15s ease;
+  }
+  .theme-toggle:hover { background: rgba(255, 255, 255, .2); }
+
+  .notification-strip {
+    position: relative;
+    z-index: 1;
+    min-height: 38px;
+    padding: 7px 22px;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    border-top: 1px solid rgba(255, 255, 255, .08);
+    background: rgba(0, 0, 0, .15);
+    color: #d2ebe4;
+    font-size: 12px;
+    transition: background .2s ease, color .2s ease;
+  }
+
+  .notification-strip.warning {
+    background: rgba(154, 42, 15, .68);
+    color: #fff2e9;
+  }
+
+  .notification-icon {
+    display: grid;
+    place-items: center;
+    color: #67dfc0;
+    flex-shrink: 0;
+  }
+
+  .notification-strip.warning .notification-icon { color: #ffb47f; }
+  .notification-strip strong { font-weight: 600; }
+
+  /* Common Cards & Labels */
+  .card {
+    background: #ffffff;
+    border: 1px solid #e5e7eb;
+    border-radius: 16px;
+    box-shadow: 0 1px 2px rgba(18, 36, 32, .03), 0 8px 22px rgba(18, 36, 32, .045);
+    transition: background .2s ease, border-color .2s ease;
+  }
+
+  .label {
+    margin: 0;
+    color: #586762;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: .09em;
+    text-transform: uppercase;
+  }
+
+  .icon-box {
+    width: 36px;
+    height: 36px;
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 11px;
+  }
+
+  .icon-box.large { width: 50px; height: 50px; border-radius: 15px; }
+  .icon-box.teal { color: #0d9488; background: #ccfbf1; }
+  .icon-box.amber { color: #d6530d; background: #ffedd5; }
+  .icon-box.indigo { color: #6366f1; background: #eef2ff; }
+  .icon-box.danger { color: #dc2626; background: #fee2e2; }
+
+  /* KPI Grid */
+  .kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 14px;
+    margin-top: 16px;
+  }
+
+  .kpi-card {
+    min-height: 204px;
+    padding: 18px 18px 42px;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .kpi-card::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 auto;
+    height: 3.5px;
+  }
+
+  .accent-teal::before { background: linear-gradient(90deg, #0d9488, #5eead4); }
+  .accent-amber::before { background: linear-gradient(90deg, #ea580c, #fdba74); }
+  .accent-indigo::before { background: linear-gradient(90deg, #6366f1, #a5b4fc); }
+
+  .kpi-header, .kpi-label, .card-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .kpi-label { justify-content: flex-start; }
+
+  .badge {
+    padding: 4px 10px;
+    border-radius: 99px;
+    font-size: 11px;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+
+  .badge.safe { color: #087766; background: #d9f8ed; }
+  .badge.danger { color: #b52d1a; background: #fee2e2; }
+  .badge.filled { color: #b94709; background: #fff0dc; }
+  .badge.warning { color: #b45309; background: #fef3c7; }
+  .badge.active, .badge.standby { display: inline-flex; align-items: center; gap: 5px; }
+  .badge.active { color: #17744d; background: #e3f7ed; }
+  .badge.standby { color: #5c6763; background: #eef1f0; }
+  .badge i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+
+  .metric {
+    margin-top: 14px;
+    font-size: 32px;
+    line-height: 1.05;
+    font-weight: 800;
+    letter-spacing: -1px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .metric span {
+    color: #687572;
+    font-size: 17px;
+    font-weight: 700;
+    letter-spacing: 0;
+  }
+
+  .progress {
+    height: 8px;
+    margin-top: 14px;
+    position: relative;
+    overflow: visible;
+    border-radius: 99px;
+    background: #edf1ef;
+  }
+
+  .progress-value {
+    height: 100%;
+    width: 0%;
+    border-radius: inherit;
+    transition: width .35s ease, background .25s ease;
+  }
+
+  .teal-fill { background: linear-gradient(90deg, #0d9488, #2dd4bf); }
+  .teal-fill.low { background: linear-gradient(90deg, #dc2626, #f97316); }
+  .amber-fill { background: linear-gradient(90deg, #ea580c, #fb923c); }
+
+  .stock-marker {
+    position: absolute;
+    left: 20%;
+    top: -3px;
+    width: 2px;
+    height: 14px;
+    border-radius: 2px;
+    background: #647471;
+    cursor: help;
+  }
+
+  .progress-meta {
+    margin-top: 7px;
+    display: flex;
+    justify-content: space-between;
+    color: #7c8784;
+    font-size: 11px;
+  }
+
+  .progress-meta strong { color: #586762; font-weight: 700; }
+
+  .sensor-note {
+    position: absolute;
+    bottom: 14px;
+    left: 18px;
+    right: 18px;
+    margin: 0;
+    color: #7c8784;
+    font-size: 11.5px;
+  }
+
+  .ir-card h2 {
+    margin: 14px 0 10px;
+    font-size: 17px;
+    line-height: 1.25;
+    font-weight: 800;
+    letter-spacing: -.3px;
+  }
+
+  .ir-state {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 9px 11px;
+    border-radius: 12px;
+    background: #f5f6ff;
+  }
+
+  .paw {
+    width: 36px;
+    height: 36px;
+    flex: 0 0 auto;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    color: #8186c9;
+    background: #ffffff;
+    box-shadow: 0 3px 10px rgba(99, 102, 241, .11);
+  }
+
+  .paw.active {
+    color: #6366f1;
+    box-shadow: 0 0 0 4px rgba(99, 102, 241, .14);
+  }
+
+  .ir-state p {
+    min-width: 0;
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .ir-state strong { font-size: 12px; font-weight: 700; }
+  .ir-state small { color: #75807e; font-size: 11px; line-height: 1.3; }
+
+  /* Manual Feed Control Bar */
+  .manual-card {
+    margin: 14px 0;
+    padding: 15px 18px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+    border: 1px solid #f4d9c7;
+    border-radius: 16px;
+    background: linear-gradient(105deg, #fffbf7, #ffffff 68%);
+    box-shadow: 0 6px 18px rgba(177, 79, 25, .045);
+  }
+
+  .portion-controls {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 8px;
+    flex-wrap: wrap;
+  }
+
+  .stepper {
+    height: 40px;
+    display: flex;
+    align-items: center;
+    overflow: hidden;
+    border: 1px solid #dfe4e1;
+    border-radius: 10px;
+    background: #ffffff;
+  }
+
+  .stepper button {
+    width: 34px;
+    height: 100%;
+    border: 0;
+    color: #455451;
+    background: #f6f7f5;
+    font-size: 17px;
+    font-weight: 700;
+  }
+  .stepper button:hover { background: #ebeeec; }
+
+  .stepper-input {
+    width: 52px;
+    height: 100%;
+    border: 0;
+    background: transparent;
+    text-align: center;
+    font-size: 14px;
+    font-weight: 800;
+    color: inherit;
+    font-variant-numeric: tabular-nums;
+    padding: 0 2px;
+  }
+  .stepper-input:focus { outline: none; }
+
+  .stepper-unit {
+    color: #7c8a86;
+    font-size: 12px;
+    font-weight: 700;
+    padding-right: 10px;
+  }
+
+  .presets { display: flex; gap: 5px; }
+
+  .presets button {
+    padding: 8px 10px;
+    color: #5f6c69;
+    border: 1px solid #e3e7e5;
+    border-radius: 8px;
+    background: #ffffff;
+    font-size: 12px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    transition: all .15s ease;
+  }
+
+  .presets button.selected {
+    color: #08786f;
+    border-color: #9fe4d8;
+    background: #dff9f4;
+  }
+
+  .manual-actions {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    flex-wrap: wrap;
+  }
+
+  .feed-button {
+    min-height: 42px;
+    padding: 9px 18px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    color: #ffffff;
+    border: 1px solid #df520d;
+    border-radius: 11px;
+    background: linear-gradient(135deg, #ea580c, #f27022);
+    box-shadow: 0 6px 13px rgba(234, 88, 12, .2);
+    font-size: 13px;
+    font-weight: 700;
+    white-space: nowrap;
+    transition: transform .15s, opacity .15s;
+  }
+
+  .refill-button {
+    min-height: 42px;
+    padding: 9px 15px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    color: #087c73;
+    border: 1px solid #92d9d0;
+    border-radius: 11px;
+    background: #ffffff;
+    font-size: 12.5px;
+    font-weight: 700;
+    white-space: nowrap;
+    transition: transform .15s, background .15s, border-color .15s;
+  }
+
+  .refill-button.is-active {
+    color: #b45309;
+    background: #fffbeb;
+    border-color: #fbbf24;
+  }
+
+  .feed-button:hover:not(:disabled), .refill-button:hover:not(:disabled), .save-button:hover:not(:disabled) {
+    transform: translateY(-1px);
+  }
+  .feed-button:disabled, .save-button:disabled { opacity: .58; cursor: not-allowed; }
+
+  /* Balanced 2-Column Workspace */
+  .workspace {
+    display: grid;
+    grid-template-columns: minmax(0, 1.38fr) minmax(350px, 1fr);
+    gap: 14px;
+    align-items: stretch;
+  }
+
+  .left-column, .right-column {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .history-card {
+    flex: 1;
+    padding: 18px;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .card-heading { align-items: flex-start; }
+
+  .card-heading h2 {
+    margin: 4px 0 0;
+    color: #20302d;
+    font-size: 16px;
+    font-weight: 800;
+    letter-spacing: -.25px;
+  }
+
+  .latest-badge {
+    padding: 5px 10px;
+    color: #08786f;
+    border-radius: 99px;
+    background: #e4f7f3;
+    font-size: 11.5px;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+
+  .table-scroll {
+    margin-top: 14px;
+    overflow-x: auto;
+    flex: 1;
+  }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12.5px;
+  }
+
+  th {
+    padding: 9px 10px;
+    text-align: left;
+    color: #78827f;
+    background: #f7f8f7;
+    font-size: 10.5px;
+    font-weight: 800;
+    letter-spacing: .07em;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+
+  th:first-child { border-radius: 8px 0 0 8px; }
+  th:last-child { border-radius: 0 8px 8px 0; }
+
+  td {
+    padding: 10px;
+    color: #364542;
+    border-bottom: 1px solid #eff1f0;
+    vertical-align: middle;
+  }
+
+  tbody tr:last-child td { border-bottom: none; }
+
+  td:first-child {
+    color: #64716e;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    font-size: 12px;
+  }
+
+  .status-badge {
+    display: inline-block;
+    padding: 4px 9px;
+    border-radius: 99px;
+    font-size: 11.5px;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+
+  .status-badge.success { color: #117452; background: #e6f7ee; }
+  .status-badge.indigo { color: #4f55cc; background: #eef2ff; }
+  .status-badge.warning { color: #b24a10; background: #fff0e2; }
+  .status-badge.danger { color: #b91c1c; background: #fee2e2; }
+  .status-badge.neutral { color: #5b6663; background: #f0f2f1; }
+
+  .empty-cell {
+    text-align: center;
+    padding: 26px 12px;
+    color: #84908d;
+    font-size: 12.5px;
+  }
+
+  /* Dedicated Low-Stock Notification Card */
+  .notif-card { padding: 16px 18px 18px; }
+
+  .notif-head-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .clear-button {
+    display: inline-flex;
+    gap: 5px;
+    align-items: center;
+    border: 0;
+    background: transparent;
+    color: #9e4740;
+    padding: 5px 8px;
+    border-radius: 7px;
+    font-size: 12px;
+    font-weight: 700;
+  }
+  .clear-button:hover { background: #fef2f2; }
+
+  .notif-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 12px;
+  }
+
+  .notif-item {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 11px 12px 11px 15px;
+    border-radius: 10px;
+    background: #fef2f2;
+    border: 1px solid #fecaca;
+    overflow: hidden;
+  }
+
+  .notif-item::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    inset-block: 0;
+    width: 4px;
+    background: #ef4444;
+  }
+
+  .notif-item-body {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .notif-item-body strong {
+    font-size: 12.5px;
+    font-weight: 700;
+    color: #991b1b;
+  }
+
+  .notif-item-body small {
+    font-size: 11.5px;
+    color: #b91c1c;
+  }
+
+  .notif-time {
+    font-size: 11.5px;
+    font-weight: 700;
+    color: #991b1b;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .notif-empty {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 13px 14px;
+    border-radius: 10px;
+    background: #f5f7f6;
+    color: #5f6f6c;
+    font-size: 12.5px;
+    font-weight: 500;
+  }
+
+  /* Next Schedule Card */
+  .next-card {
+    min-height: 118px;
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 13px;
+    padding: 16px 18px;
+    border: 1px solid #d9e4e7;
+    border-radius: 16px;
+    background: linear-gradient(125deg, #eef2ff, #eefbf8);
+    box-shadow: 0 6px 18px rgba(65, 82, 124, .06);
+  }
+
+  .clock-icon {
+    width: 48px;
+    height: 48px;
+    flex: 0 0 auto;
+    display: grid;
+    place-items: center;
+    color: #555bd6;
+    border-radius: 14px;
+    background: rgba(255, 255, 255, .82);
+    box-shadow: 0 4px 12px rgba(73, 79, 181, .09);
+  }
+
+  .next-info { flex: 1; min-width: 0; }
+
+  .next-time {
+    margin-top: 4px;
+    color: #293344;
+    font-size: 25px;
+    line-height: 1.05;
+    font-weight: 800;
+    letter-spacing: -.7px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .next-time span {
+    color: #6b7484;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0;
+  }
+
+  .next-info p {
+    margin: 6px 0 0;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: #5f6f6c;
+    font-size: 12px;
+    font-weight: 500;
+  }
+
+  .next-info p i {
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: #0d9488;
+    display: inline-block;
+  }
+
+  .countdown {
+    align-self: flex-start;
+    padding: 5px 9px;
+    color: #4f55cc;
+    border: 1px solid rgba(99, 102, 241, .16);
+    border-radius: 99px;
+    background: rgba(255, 255, 255, .78);
+    font-size: 11px;
+    font-weight: 700;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Settings Card */
+  .settings-card {
+    flex: 1;
+    padding: 18px;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .schedule-area {
+    margin-top: 15px;
+    padding-bottom: 14px;
+    border-bottom: 1px solid #ecefed;
+  }
+
+  .helper-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 8px;
+  }
+
+  .helper-row span, .field > span:first-child {
+    color: #5e6b67;
+    font-size: 12px;
+    font-weight: 700;
+  }
+
+  .helper-row small { color: #84908d; font-size: 11px; }
+
+  .schedule-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 7px;
+    min-height: 32px;
+  }
+
+  .schedule-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 10px;
+    color: #4b52cc;
+    border-radius: 8px;
+    background: #eef2ff;
+    font-size: 12.5px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .schedule-chip button {
+    border: 0;
+    background: transparent;
+    color: #7c81cf;
+    padding: 0 2px;
+    font-size: 15px;
+    line-height: 1;
+  }
+  .schedule-chip button:hover { color: #dc2626; }
+
+  .add-schedule {
+    margin-top: 10px;
+    display: grid;
+    grid-template-columns: 1fr 1.35fr;
+    gap: 8px;
+  }
+
+  .add-schedule input, .add-schedule button {
+    min-width: 0;
+    height: 38px;
+    padding: 0 10px;
+    color: #364440;
+    border: 1px solid #dfe4e1;
+    border-radius: 9px;
+    background: #ffffff;
+    font-size: 12.5px;
+    font-weight: 600;
+  }
+
+  .add-schedule button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    color: #087a71;
+    border-color: #9dd4cb;
+    font-weight: 700;
+  }
+  .add-schedule button:hover { background: #f0fdfa; }
+
+  .form-grid {
+    margin-top: 14px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px 10px;
+  }
+
+  .field { display: block; }
+  .field.wide { grid-column: 1 / -1; }
+  .field > span:first-child { display: block; margin-bottom: 6px; }
+
+  .field-input {
+    min-height: 39px;
+    padding: 0 10px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border: 1px solid #dfe4e1;
+    border-radius: 9px;
+    background: #fafbfa;
+    gap: 6px;
+  }
+
+  .field-input input {
+    width: 100%;
+    min-width: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font-size: 13px;
+    font-weight: 700;
+    padding: 6px 0;
+  }
+  .field-input input:focus { outline: none; }
+
+  .field-input em {
+    color: #7c8784;
+    font-size: 11.5px;
+    font-weight: 600;
+    font-style: normal;
+    flex-shrink: 0;
+  }
+
+  .settings-footer {
+    margin-top: auto;
+    padding-top: 16px;
+  }
+
+  .save-button {
+    width: 100%;
+    min-height: 42px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    color: #ffffff;
+    border: 0;
+    border-radius: 10px;
+    background: linear-gradient(135deg, #0f3d3e, #13584f);
+    box-shadow: 0 6px 13px rgba(15, 61, 62, .16);
+    font-size: 13px;
+    font-weight: 700;
+    transition: transform .15s, opacity .15s;
+  }
+
+  .sync-status {
+    margin-top: 9px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    color: #40806a;
+    font-size: 11.5px;
+    font-weight: 600;
+  }
+
+  .sync-status i { width: 6px; height: 6px; box-shadow: none; }
+
+  footer {
+    padding: 14px 4px 0;
+    display: flex;
+    justify-content: space-between;
+    color: #7d8986;
+    font-size: 11.5px;
+    font-weight: 500;
+  }
+
+  footer span:last-child {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+  }
+
+  footer i {
+    width: 3px;
+    height: 3px;
+    border-radius: 50%;
+    background: #a5b1ae;
+    display: inline-block;
+  }
+
+  /* Toast */
+  .toast-wrap {
+    position: fixed;
+    right: 18px;
+    bottom: 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    z-index: 60;
+    max-width: 340px;
+    pointer-events: none;
+  }
+
+  .toast {
+    pointer-events: auto;
+    background: #ffffff;
+    color: #1c2927;
+    border: 1px solid #e5e7eb;
+    border-left: 4px solid #0d9488;
+    border-radius: 10px;
+    padding: 10px 14px;
+    box-shadow: 0 10px 26px rgba(15, 23, 42, .12);
+    font-size: 12.5px;
+    font-weight: 600;
+    animation: toastIn .18s ease-out;
+  }
+
+  .toast.ok { border-left-color: #22c55e; }
+  .toast.warn { border-left-color: #f59e0b; }
+  .toast.danger { border-left-color: #ef4444; }
+
+  @keyframes toastIn {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  /* Dark Mode */
+  .dark { color: #e9f0ee; background: #15201f; }
+
+  .dark .card, .dark .manual-card {
+    border-color: #31403d;
+    background: #1d2a28;
+    box-shadow: none;
+  }
+
+  .dark .label, .dark .sensor-note, .dark .progress-meta,
+  .dark .helper-row span, .dark .field > span:first-child {
+    color: #a8b7b3;
+  }
+
+  .dark .card-heading h2, .dark .metric, .dark .ir-card h2, .dark .next-time {
+    color: #f0f5f3;
+  }
+
+  .dark .progress, .dark .ir-state, .dark .field-input, .dark th, .dark .notif-empty {
+    background: #263532;
+    border-color: #354743;
+    color: #c6d0cd;
+  }
+
+  .dark .stepper, .dark .stepper button, .dark .presets button,
+  .dark .add-schedule input, .dark .add-schedule button, .dark .refill-button {
+    color: #d6e2df;
+    border-color: #3c4b48;
+    background: #23312f;
+  }
+
+  .dark .presets button.selected {
+    background: rgba(13, 148, 136, .22);
+    border-color: #2dd4bf;
+    color: #5eead4;
+  }
+
+  .dark .refill-button.is-active {
+    background: rgba(245, 158, 11, .16);
+    border-color: #f59e0b;
+    color: #fcd34d;
+  }
+
+  .dark td { color: #d0dad7; border-color: #31403d; }
+  .dark td:first-child { color: #96a8a3; }
+
+  .dark .next-card {
+    background: linear-gradient(125deg, #222940, #1b312f);
+    border-color: #34444a;
+  }
+  .dark .clock-icon { background: rgba(255, 255, 255, .08); color: #a5b4fc; }
+  .dark .next-info p, .dark .next-time span { color: #a9b8b4; }
+  .dark .countdown {
+    background: rgba(255, 255, 255, .1);
+    border-color: rgba(165, 180, 252, .25);
+    color: #c7d2fe;
+  }
+
+  .dark .schedule-chip {
+    background: rgba(99, 102, 241, .18);
+    color: #c7d2fe;
+  }
+  .dark .schedule-area { border-color: #31403d; }
+
+  .dark .notif-item {
+    background: rgba(185, 28, 28, .22);
+    border-color: rgba(248, 113, 113, .32);
+  }
+  .dark .notif-item-body strong, .dark .notif-time { color: #fecaca; }
+  .dark .notif-item-body small { color: #fca5a5; }
+
+  .dark .toast {
+    background: #1d2a28;
+    color: #f0f5f3;
+    border-color: #31403d;
+  }
+
+  /* Tablet */
+  @media (max-width: 900px) {
+    .app { padding: 16px; }
+    .header-content { align-items: flex-start; flex-direction: column; gap: 14px; }
+    .header-actions { justify-content: flex-start; }
+    .workspace { grid-template-columns: 1fr; }
+  }
+
+  /* Mobile */
+  @media (max-width: 620px) {
+    .app { padding: 10px 10px 20px; }
+    .header { border-radius: 17px; }
+    .header-content { min-height: auto; padding: 16px 15px 14px; }
+    .brand { align-items: flex-start; }
+    .brand-title h1 { font-size: 20px; }
+    .brand p { font-size: 12px; line-height: 1.45; }
+    .icon-box.large { width: 44px; height: 44px; border-radius: 13px; }
+    .header-actions { width: 100%; }
+    .header-pill { padding: 6px 9px; font-size: 11px; }
+    .theme-toggle { margin-left: auto; }
+    .notification-strip { padding: 9px 14px; align-items: flex-start; line-height: 1.45; }
+
+    .kpi-grid { grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
+    .kpi-card { min-width: 0; min-height: 186px; padding: 14px 14px 38px; }
+    .ir-card { grid-column: 1 / -1; min-height: 162px; }
+    .kpi-header { align-items: flex-start; }
+    .kpi-label { gap: 7px; }
+    .kpi-label .label { font-size: 10px; line-height: 1.3; }
+    .badge { padding: 3px 8px; font-size: 10.5px; }
+    .metric { font-size: 27px; }
+    .sensor-note { left: 14px; right: 14px; font-size: 11px; }
+
+    .manual-card { margin: 12px 0; padding: 14px; align-items: stretch; flex-direction: column; gap: 13px; }
+    .portion-controls { justify-content: space-between; }
+    .manual-actions { display: grid; grid-template-columns: 1fr; gap: 8px; width: 100%; }
+    .feed-button, .refill-button { width: 100%; min-height: 44px; }
+    .btn-extra { display: none; }
+
+    .workspace { gap: 12px; }
+    .history-card, .notif-card, .settings-card { padding: 15px; }
+    table { min-width: 460px; }
+    .left-column, .right-column { gap: 12px; }
+    .next-card { padding: 14px; align-items: flex-start; flex-wrap: wrap; }
+    .countdown { margin-left: auto; }
+    .helper-row { align-items: flex-start; flex-direction: column; }
+    footer { padding: 12px 2px 0; }
+  }
+
+  @media (max-width: 390px) {
+    .presets button { padding-inline: 8px; }
+    .kpi-card { padding-inline: 12px; }
+    .icon-box:not(.large) { width: 32px; height: 32px; }
+    .next-card { gap: 9px; }
+    .clock-icon { width: 42px; height: 42px; }
   }
 </style>
 </head>
 <body>
-
-<header class="top">
-  <div class="top-in">
-    <h1>Smart Feeder</h1>
-    <div class="pills">
-      <span id="pillWeb" class="pill">Web: menyambung…</span>
-      <span id="pillAlat" class="pill">Alat: –</span>
-    </div>
-  </div>
-</header>
-
-<main>
-  <!-- Status -->
-  <section class="stats" aria-label="Status alat">
-    <div class="card">
-      <div class="stat">
-        <h2>Stok pakan</h2>
-        <div><div class="val" id="stok">–</div><div class="sub" id="stokKet">Menunggu data</div></div>
-      </div>
-      <div class="bar" id="stokBar"><div></div></div>
-    </div>
-    <div class="card stat">
-      <h2>Isi mangkuk</h2>
-      <div><div class="val" id="mangkuk">–</div><div class="sub" id="mangkukKet">Menunggu data</div></div>
-    </div>
-    <div class="card stat">
-      <h2>Hewan</h2>
-      <div><div class="val" id="hewan" style="font-size:20px">–</div><div class="sub" id="modeKet">Mode: –</div></div>
-    </div>
-  </section>
-
-  <!-- Kolom kiri -->
-  <div class="col">
-    <section class="card">
-      <h2>Kontrol</h2>
-      <div class="actions">
-        <button id="btnPakan">Beri pakan sekarang</button>
-        <button id="btnIsiUlang" class="ghost">Mode isi ulang</button>
-        <button id="btnPing" class="ghost">Uji latensi</button>
-      </div>
-      <p class="muted" id="latensi">Latensi: belum diuji</p>
-    </section>
-
-    <section class="card">
-      <h2>Notifikasi</h2>
-      <ul id="log"><li class="muted">Belum ada notifikasi</li></ul>
-    </section>
-
-    <section class="card">
-      <h2>Riwayat pemberian pakan</h2>
-      <table>
-        <thead><tr><th>Waktu</th><th>Sumber</th><th>Awal</th><th>Akhir</th><th>Target</th><th>Status</th></tr></thead>
-        <tbody id="tabelPakan"><tr><td colspan="6" class="muted">Memuat…</td></tr></tbody>
-      </table>
-    </section>
-  </div>
-
-  <!-- Kolom kanan -->
-  <div class="col">
-    <section class="card">
-      <h2>Pengaturan</h2>
-      <div class="form">
-        <div>
-          <label for="ukuran">Ukuran hewan</label>
-          <select id="ukuran">
-            <option value="kecil">Kecil (30 g)</option>
-            <option value="sedang">Sedang (50 g)</option>
-            <option value="besar">Besar (80 g)</option>
-            <option value="custom">Atur sendiri</option>
-          </select>
+<main id="appShell" class="app">
+  <div class="dashboard">
+    <!-- Deep Forest-Teal Header -->
+    <header class="header">
+      <div class="header-content">
+        <div class="brand">
+          <span class="icon-box amber large" aria-hidden="true">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/>
+            </svg>
+          </span>
+          <div>
+            <div class="brand-title">
+              <h1>Smart Feeder</h1>
+              <span>Kelompok 5</span>
+            </div>
+            <p>Monitoring &amp; kontrol pakan hewan otomatis</p>
+          </div>
         </div>
-        <div>
-          <label for="porsi">Porsi per makan (gram)</label>
-          <input id="porsi" type="number" inputmode="numeric" min="5" max="200" step="5" value="50">
-        </div>
-        <div>
-          <label for="batasStok">Peringatan stok di bawah (%)</label>
-          <input id="batasStok" type="number" inputmode="numeric" min="5" max="80" value="20">
-        </div>
-        <div>
-          <label for="timeout">Notifikasi jika hewan tidak datang (menit)</label>
-          <input id="timeout" type="number" inputmode="numeric" min="5" max="240" value="30">
+
+        <div class="header-actions">
+          <span id="pillWeb" class="header-pill"><i class="status-dot dot-warn"></i><span>MQTT: menyambung…</span></span>
+          <span id="pillAlat" class="header-pill"><i class="status-dot dot-neutral"></i><span>Alat: belum diketahui</span></span>
+          <span id="pillBuzzer" class="header-pill"><i class="status-dot dot-ok"></i><span>Buzzer: Siaga</span></span>
+          <button id="btnTheme" class="theme-toggle" type="button" aria-label="Ganti mode warna" title="Ganti tema terang/gelap">
+            <svg id="iconSun" class="hidden" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32l1.41-1.41"/>
+            </svg>
+            <svg id="iconMoon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>
+            </svg>
+          </button>
         </div>
       </div>
-      <hr class="sep">
-      <label>Jadwal makan (maks. 6)</label>
-      <div id="jadwalList"></div>
-      <div class="actions">
-        <button id="btnTambahJadwal" class="ghost">+ Tambah jadwal</button>
-        <button id="btnSimpan">Simpan pengaturan</button>
+
+      <div id="notifStrip" class="notification-strip">
+        <span class="notification-icon" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/><path d="M4 2C2.8 3.7 2 5.7 2 8"/><path d="M22 8c0-2.3-.8-4.3-2-6"/>
+          </svg>
+        </span>
+        <strong id="notifStripText">Stok aman • Tidak ada peringatan</strong>
       </div>
-      <p class="muted" id="simpanKet"></p>
+    </header>
+
+    <!-- 3 Sensor KPI Cards -->
+    <section class="kpi-grid" aria-label="Sensor utama">
+      <article class="card kpi-card accent-teal">
+        <div class="kpi-header">
+          <div class="kpi-label">
+            <span class="icon-box teal" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/>
+              </svg>
+            </span>
+            <p class="label">Stok pakan</p>
+          </div>
+          <span id="stokBadge" class="badge standby">Menunggu</span>
+        </div>
+        <div id="stok" class="metric">–</div>
+        <div class="progress" aria-hidden="true">
+          <div id="stokBar" class="progress-value teal-fill"></div>
+          <span id="stokThresholdMarker" class="stock-marker" title="Batas stok rendah: 20%"></span>
+        </div>
+        <div class="progress-meta">
+          <span id="stokLowLabel">Batas rendah 20%</span>
+          <strong id="stokLevelText">–</strong>
+        </div>
+        <p id="stokKet" class="sensor-note">Wadah penyimpanan • HC-SR04</p>
+      </article>
+
+      <article class="card kpi-card accent-amber">
+        <div class="kpi-header">
+          <div class="kpi-label">
+            <span class="icon-box amber" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="m16 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/><path d="m2 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/><path d="M7 21h10"/><path d="M12 3v18"/><path d="M3 7h2c2 0 5-1 7-2 2 1 5 2 7 2h2"/>
+              </svg>
+            </span>
+            <p class="label">Berat wadah</p>
+          </div>
+          <span id="mangkukBadge" class="badge standby">Menunggu</span>
+        </div>
+        <div id="mangkuk" class="metric">–</div>
+        <div class="progress" aria-hidden="true">
+          <div id="mangkukBar" class="progress-value amber-fill"></div>
+        </div>
+        <div class="progress-meta">
+          <span>Isi saat ini</span>
+          <strong id="mangkukTargetLabel">Target 50 g</strong>
+        </div>
+        <p id="mangkukKet" class="sensor-note">Sensor berat wadah (HX711)</p>
+      </article>
+
+      <article class="card kpi-card ir-card accent-indigo">
+        <div class="kpi-header">
+          <div class="kpi-label">
+            <span class="icon-box indigo" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="11" cy="4" r="2"/><circle cx="18" cy="8" r="2"/><circle cx="20" cy="16" r="2"/><path d="M9 10a5 5 0 0 1 5 5v3.5a3.5 3.5 0 0 1-6.84 1.045Q6.52 17.48 4.46 16.84A3.5 3.5 0 0 1 5.5 10Z"/>
+              </svg>
+            </span>
+            <p class="label">Deteksi hewan (IR)</p>
+          </div>
+          <span id="hewanBadge" class="badge standby"><i></i> Standby</span>
+        </div>
+        <h2 id="hewan">Standby — menunggu pakan turun</h2>
+        <div class="ir-state">
+          <span id="hewanPaw" class="paw" aria-hidden="true">
+            <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="11" cy="4" r="2"/><circle cx="18" cy="8" r="2"/><circle cx="20" cy="16" r="2"/><path d="M9 10a5 5 0 0 1 5 5v3.5a3.5 3.5 0 0 1-6.84 1.045Q6.52 17.48 4.46 16.84A3.5 3.5 0 0 1 5.5 10Z"/>
+            </svg>
+          </span>
+          <p>
+            <strong id="hewanVisualTitle">Sensor belum diaktifkan</strong>
+            <small id="hewanVisualSub">Sensor IR aktif otomatis saat pakan turun</small>
+          </p>
+        </div>
+        <p id="hewanKet" class="sensor-note">Sensor IR di depan mangkuk</p>
+      </article>
     </section>
 
-    <section class="card">
-      <h2>Riwayat hewan</h2>
-      <table>
-        <thead><tr><th>Waktu</th><th>Kejadian</th></tr></thead>
-        <tbody id="tabelHewan"><tr><td colspan="2" class="muted">Memuat…</td></tr></tbody>
-      </table>
+    <!-- Manual Feed Control Bar -->
+    <section class="manual-card" aria-label="Kasih makan manual">
+      <div>
+        <p class="label">Kasih makan manual</p>
+        <div class="portion-controls">
+          <div class="stepper">
+            <button id="btnStepDown" type="button" aria-label="Kurangi porsi 5 gram">−</button>
+            <input id="porsiManual" class="stepper-input" type="number" min="5" max="5000" step="5" value="50" aria-label="Porsi manual dalam gram">
+            <span class="stepper-unit">g</span>
+            <button id="btnStepUp" type="button" aria-label="Tambah porsi 5 gram">+</button>
+          </div>
+          <div class="presets" role="group" aria-label="Pilihan cepat porsi">
+            <button type="button" class="preset-btn" data-preset="30">30g</button>
+            <button type="button" class="preset-btn selected" data-preset="50">50g</button>
+            <button type="button" class="preset-btn" data-preset="80">80g</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="manual-actions">
+        <button id="btnIsiUlang" class="refill-button" type="button">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>
+          </svg>
+          <span id="btnIsiUlangLabel">Mode Isi Ulang <span class="btn-extra">(60 dtk)</span></span>
+        </button>
+
+        <button id="btnPakan" class="feed-button" type="button">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/>
+          </svg>
+          <span id="btnPakanLabel">Kasih Makan Sekarang</span>
+        </button>
+      </div>
     </section>
+
+    <!-- Balanced 2-Column Workspace -->
+    <section class="workspace">
+      <!-- Left Column: Unified Riwayat + Dedicated Low-Stock Notifikasi -->
+      <div class="left-column">
+        <article class="card history-card">
+          <div class="card-heading">
+            <div>
+              <p class="label">Riwayat</p>
+              <h2>Aktivitas pemberian pakan</h2>
+            </div>
+            <span id="latestBadge" class="latest-badge">Terbaru</span>
+          </div>
+
+          <div class="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>Waktu</th>
+                  <th>Keterangan</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody id="tabelRiwayat">
+                <tr><td colspan="3" class="empty-cell">Memuat riwayat dari Firebase…</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </article>
+
+        <article class="card notif-card" aria-label="Notifikasi stok habis">
+          <div class="card-heading">
+            <div>
+              <p class="label">Notifikasi</p>
+              <h2>Peringatan stok pakan</h2>
+            </div>
+            <div class="notif-head-actions">
+              <span id="notifCardBadge" class="badge safe">Buzzer: Siaga</span>
+              <button id="btnClearNotif" class="clear-button" type="button">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/>
+                </svg>
+                Bersihkan
+              </button>
+            </div>
+          </div>
+
+          <div id="notifList" class="notif-list">
+            <div class="notif-empty">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/>
+              </svg>
+              <span>Tidak ada notifikasi • Stok pakan aman, buzzer siaga</span>
+            </div>
+          </div>
+        </article>
+      </div>
+
+      <!-- Right Column: Next Schedule + Manual Hourly Schedule & Settings -->
+      <div class="right-column">
+        <article class="next-card">
+          <div class="clock-icon" aria-hidden="true">
+            <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>
+            </svg>
+          </div>
+          <div class="next-info">
+            <p class="label">Jadwal berikutnya</p>
+            <div id="nextTime" class="next-time">– <span>WIB</span></div>
+            <p id="nextSub"><i aria-hidden="true"></i> Porsi 50 g • Berulang setiap hari</p>
+          </div>
+          <span id="nextCountdown" class="countdown">Memuat jadwal</span>
+        </article>
+
+        <article class="card settings-card">
+          <div class="card-heading">
+            <div>
+              <p class="label">Jadwal &amp; pengaturan</p>
+              <h2>Otomasi harian</h2>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <span id="unsavedBadge" class="badge warning hidden">Belum disimpan</span>
+              <span class="icon-box indigo" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>
+                </svg>
+              </span>
+            </div>
+          </div>
+
+          <div class="schedule-area">
+            <div class="helper-row">
+              <span>Jadwal aktif (maks. 6)</span>
+              <small>Berulang otomatis setiap hari</small>
+            </div>
+            <div id="jadwalChips" class="schedule-chips" aria-live="polite"></div>
+            <div class="add-schedule">
+              <input id="inputJadwal" type="time" value="12:00" aria-label="Pilih jam jadwal baru">
+              <button id="btnTambahJadwal" type="button">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M5 12h14"/><path d="M12 5v14"/>
+                </svg>
+                Tambah Jadwal
+              </button>
+            </div>
+          </div>
+
+          <div class="form-grid">
+            <label class="field wide">
+              <span>Porsi otomatis</span>
+              <span class="field-input">
+                <input id="porsi" type="number" min="5" max="5000" step="5" value="50">
+                <em>g</em>
+              </span>
+            </label>
+
+            <label class="field">
+              <span>Batas stok buzzer</span>
+              <span class="field-input">
+                <input id="batasStok" type="number" min="5" max="80" value="20">
+                <em>%</em>
+              </span>
+            </label>
+
+            <label class="field">
+              <span>Timeout IR</span>
+              <span class="field-input">
+                <input id="timeout" type="number" min="5" max="240" value="30">
+                <em>menit</em>
+              </span>
+            </label>
+          </div>
+
+          <div class="settings-footer">
+            <button id="btnSimpan" class="save-button" type="button">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7"/><path d="M7 3v4a1 1 0 0 0 1 1h7"/>
+              </svg>
+              Simpan Pengaturan
+            </button>
+            <span id="simpanKet" class="sync-status"><i class="dot-neutral"></i><span>Memuat pengaturan…</span></span>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <footer>
+      <span>Smart Feeder — Kelompok 5</span>
+      <span>ESP32 <i aria-hidden="true"></i> MQTT <i aria-hidden="true"></i> Firebase</span>
+    </footer>
   </div>
 </main>
 
-<!-- Tombol cepat (hanya muncul di HP) -->
-<nav class="dock" aria-label="Aksi cepat">
-  <button id="dockPakan">Beri pakan</button>
-  <button id="dockIsiUlang" class="ghost">Isi ulang</button>
-</nav>
+<div id="toastWrap" class="toast-wrap" aria-live="polite" aria-atomic="true"></div>
 
 <script>
-// ================= KONFIGURASI =================
-const MQTT_URL  = "wss://broker.hivemq.com:8884/mqtt";   // broker publik gratis
-const MQTT_USER = "";                                     // broker publik: tanpa login
+// ------------- KONFIGURASI BROKER & FIREBASE -------------
+const MQTT_URL  = "wss://broker.emqx.io:8884/mqtt";   // broker publik gratis
+const MQTT_USER = "";   // broker publik: tanpa login
 const MQTT_PASS = "";
-const P = "iriskel5-d79050/smartfeeder/";                 // awalan topik, HARUS sama dengan config.h
+const P = "irisk5_feeder/";   // awalan topik, HARUS sama dengan di ESP32
 const firebaseConfig = {
-  // Realtime Database cukup databaseURL. Kalau muncul error soal apiKey,
-  // salin apiKey dari Project settings > Your apps > Web.
   databaseURL: "https://irisk5-default-rtdb.asia-southeast1.firebasedatabase.app",
   projectId: "irisk5"
 };
-const PORSI_UKURAN = { kecil: 30, sedang: 50, besar: 80 };
+// ---------------------------------------------------------
 
-// ================= UTILITAS =================
 const $ = id => document.getElementById(id);
-let batasStok = 20, modeIsiUlang = false;
 
-const jam = (d = new Date()) =>
-  d.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
-const tanggalJam = detik =>
-  new Date(detik * 1000).toLocaleString("id-ID", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
+let batasStok = 20;
+let porsiOtomatis = 50;
+let modeIsiUlang = false;
+let refillCountdownTimer = null;
+let refillSecondsLeft = 0;
+let jadwalList = [];
+let lastMangkukGram = null;
+let lastStokPersen = null;
 
-function tambahNotif(teks) {
-  const ul = $("log");
-  if (ul.firstElementChild && ul.firstElementChild.classList.contains("muted")) ul.innerHTML = "";
-  const li = document.createElement("li");
-  const t = document.createElement("time"); t.textContent = jam();
-  const s = document.createElement("span"); s.textContent = teks;
-  li.append(t, s);
-  if (/habis|belum datang|cek stok|gagal/i.test(teks)) li.classList.add("warn");
-  ul.prepend(li);
-  while (ul.children.length > 30) ul.lastChild.remove();
+let logPakanCache = [];
+let logHewanCache = [];
+let logStokCache = [];
+let clearedNotifEpoch = 0;
+let liveLowDismissed = false;
+let wasLowStock = false;
+
+// ================= Tema (Terang / Gelap) =================
+function applyTheme(theme) {
+  const isDark = theme === "dark";
+  $("appShell").classList.toggle("dark", isDark);
+  $("iconSun").classList.toggle("hidden", !isDark);
+  $("iconMoon").classList.toggle("hidden", isDark);
+  try { localStorage.setItem("sf_theme", theme); } catch (_) {}
 }
 
-function isiTabel(tbody, header, baris) {
-  tbody.innerHTML = "";
-  if (!baris.length) {
-    const tr = document.createElement("tr"), td = document.createElement("td");
-    td.colSpan = header.length; td.className = "muted"; td.textContent = "Belum ada data";
-    tr.append(td); tbody.append(tr); return;
-  }
-  baris.forEach(sel => {
-    const tr = document.createElement("tr");
-    sel.forEach((v, i) => {
-      const td = document.createElement("td");
-      td.dataset.label = header[i];            // label kolom untuk tampilan HP
-      if (typeof v === "object" && v) { td.textContent = v.teks; td.className = v.kelas; }
-      else td.textContent = v;
-      tr.append(td);
-    });
-    tbody.append(tr);
+(function initTheme() {
+  let saved = "light";
+  try {
+    saved = localStorage.getItem("sf_theme") ||
+      (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+  } catch (_) {}
+  applyTheme(saved);
+})();
+
+$("btnTheme").onclick = () => {
+  const isDark = $("appShell").classList.contains("dark");
+  applyTheme(isDark ? "light" : "dark");
+};
+
+// ================= Utilitas Waktu & Toast =================
+function jam(d = new Date()) {
+  return d.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+}
+
+function tanggalJam(detik) {
+  if (!detik) return "–";
+  const ms = detik > 1e12 ? detik : detik * 1000;
+  return new Date(ms).toLocaleString("id-ID", {
+    day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit"
   });
 }
 
-// ================= MQTT: data realtime & perintah =================
-const mq = mqtt.connect(MQTT_URL, {
-  ...(MQTT_USER ? { username: MQTT_USER, password: MQTT_PASS } : {}),
-  clientId: "web-" + Math.random().toString(16).slice(2, 8),
-  reconnectPeriod: 3000, connectTimeout: 10000
-});
+function showToast(pesan, jenis = "ok") {
+  const wrap = $("toastWrap");
+  const el = document.createElement("div");
+  el.className = "toast " + jenis;
+  el.textContent = pesan;
+  wrap.appendChild(el);
+  while (wrap.children.length > 4) wrap.firstChild.remove();
+  setTimeout(() => {
+    el.style.opacity = "0";
+    el.style.transition = "opacity 0.2s ease";
+    setTimeout(() => el.remove(), 200);
+  }, 3500);
+}
 
-mq.on("connect", () => {
-  $("pillWeb").textContent = "Web: tersambung"; $("pillWeb").className = "pill on";
-  mq.subscribe(["stok", "mangkuk", "hewan", "status", "mode", "online", "pong"].map(t => P + t));
-});
-mq.on("close", () => { $("pillWeb").textContent = "Web: terputus"; $("pillWeb").className = "pill off"; });
-mq.on("error", e => tambahNotif("Koneksi MQTT gagal: " + e.message));
+function setHeaderPill(el, teks, dotClass, isAlert = false) {
+  el.classList.toggle("alert", isAlert);
+  el.firstElementChild.className = "status-dot " + dotClass;
+  el.lastElementChild.textContent = teks;
+}
 
-const labelHewan = { datang: "Sudah datang", menunggu: "Menunggu", tidak_datang: "Belum datang", pergi: "Sudah pergi" };
+// ================= Notifikasi (KHUSUS Saat Stok Habis / Rendah) =================
+function renderStockNotifications() {
+  const isLowNow = lastStokPersen !== null && lastStokPersen < batasStok;
+  const strip = $("notifStrip");
+  const stripText = $("notifStripText");
 
-mq.on("message", (topic, buf) => {
-  const s = buf.toString();
-  switch (topic.slice(P.length)) {
-    case "stok": {
-      const v = Number(s);
-      if (v < 0) break;
-      $("stok").textContent = v + "%";
-      $("stokBar").firstElementChild.style.width = v + "%";
-      $("stokBar").classList.toggle("low", v < batasStok);
-      $("stokKet").textContent = v < batasStok ? "Hampir habis, segera isi" : "Aman";
-      break;
-    }
-    case "mangkuk":
-      $("mangkuk").textContent = s + " g";
-      $("mangkukKet").textContent = Number(s) < 5 ? "Kosong" : "Berisi pakan";
-      break;
-    case "hewan":
-      $("hewan").textContent = labelHewan[s] || s;
-      break;
-    case "mode":
-      modeIsiUlang = s === "isi_ulang";
-      $("modeKet").textContent = "Mode: " + (modeIsiUlang ? "isi ulang" : "normal");
-      $("btnIsiUlang").textContent = modeIsiUlang ? "Selesai isi ulang" : "Mode isi ulang";
-      $("dockIsiUlang").textContent = modeIsiUlang ? "Selesai" : "Isi ulang";
-      break;
-    case "online":
-      $("pillAlat").textContent = "Alat: " + s;
-      $("pillAlat").className = "pill " + (s === "online" ? "on" : "off");
-      break;
-    case "status":
-      tambahNotif(s);
-      break;
-    case "pong": {
-      const rtt = Date.now() - Number(s);
-      $("latensi").textContent = `Latensi pulang-pergi ${rtt} ms (satu arah ±${Math.round(rtt / 2)} ms)`;
+  if (isLowNow) {
+    strip.classList.add("warning");
+    stripText.textContent = modeIsiUlang
+      ? `Stok pakan rendah (${lastStokPersen}%) — Mode isi ulang aktif (buzzer dijeda sementara)`
+      : `Stok pakan habis / rendah (${lastStokPersen}%) — Buzzer menyala! Segera isi ulang wadah`;
+    setHeaderPill($("pillBuzzer"), modeIsiUlang ? "Buzzer: Dijeda" : "Buzzer: Nyala", modeIsiUlang ? "dot-warn" : "dot-off", !modeIsiUlang);
+    $("notifCardBadge").textContent = modeIsiUlang ? "Buzzer: Dijeda" : "Buzzer: Aktif";
+    $("notifCardBadge").className = "badge " + (modeIsiUlang ? "warning" : "danger");
+  } else {
+    strip.classList.remove("warning");
+    stripText.textContent = "Stok aman • Tidak ada peringatan";
+    setHeaderPill($("pillBuzzer"), "Buzzer: Siaga", "dot-ok", false);
+    $("notifCardBadge").textContent = "Buzzer: Siaga";
+    $("notifCardBadge").className = "badge safe";
+  }
+
+  const list = $("notifList");
+  list.innerHTML = "";
+
+  const alerts = [];
+  if (isLowNow && !liveLowDismissed) {
+    alerts.push({
+      time: jam(),
+      title: `Stok pakan habis / rendah (${lastStokPersen}%)`,
+      detail: modeIsiUlang
+        ? "Mode isi ulang sedang aktif — buzzer dijeda sementara"
+        : "Buzzer menyala — segera isi ulang wadah pakan"
+    });
+  }
+
+  logStokCache
+    .filter(item => item.kejadian === "hampir_habis" && (item.waktu || 0) > clearedNotifEpoch)
+    .slice(0, 5)
+    .forEach(item => {
+      alerts.push({
+        time: tanggalJam(item.waktu),
+        title: `Stok pakan habis / rendah (${item.stok_persen != null ? item.stok_persen + "%" : "–"})`,
+        detail: "Buzzer menyala — segera isi ulang wadah pakan"
+      });
+    });
+
+  if (!alerts.length) {
+    list.innerHTML = `
+      <div class="notif-empty">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/>
+        </svg>
+        <span>Tidak ada notifikasi • Stok pakan aman, buzzer siaga</span>
+      </div>`;
+    return;
+  }
+
+  alerts.forEach(a => {
+    const row = document.createElement("div");
+    row.className = "notif-item";
+    const body = document.createElement("div");
+    body.className = "notif-item-body";
+    const strong = document.createElement("strong");
+    strong.textContent = a.title;
+    const small = document.createElement("small");
+    small.textContent = a.detail;
+    body.append(strong, small);
+    const time = document.createElement("span");
+    time.className = "notif-time";
+    time.textContent = a.time;
+    row.append(body, time);
+    list.appendChild(row);
+  });
+}
+
+$("btnClearNotif").onclick = () => {
+  clearedNotifEpoch = Math.floor(Date.now() / 1000);
+  liveLowDismissed = true;
+  renderStockNotifications();
+};
+
+// ================= Jadwal Berikutnya (Looping Harian) =================
+function updateNextSchedule() {
+  const timeEl = $("nextTime");
+  const subEl = $("nextSub");
+  const cdEl = $("nextCountdown");
+
+  subEl.innerHTML = `<i aria-hidden="true"></i> Porsi ${porsiOtomatis} g • ${jadwalList.length ? "Berulang setiap hari" : "Belum ada jadwal"}`;
+
+  if (!jadwalList.length) {
+    timeEl.innerHTML = `– <span>WIB</span>`;
+    cdEl.textContent = "Tidak ada jadwal";
+    return;
+  }
+
+  const now = new Date();
+  const nowMinutes = now.getHours() * 60 + now.getMinutes();
+  const sorted = [...jadwalList].sort();
+
+  let targetStr = null;
+  let diffMin = 0;
+  let isTomorrow = false;
+
+  for (const j of sorted) {
+    const [hh, mm] = j.split(":").map(Number);
+    if (Number.isNaN(hh) || Number.isNaN(mm)) continue;
+    const total = hh * 60 + mm;
+    if (total > nowMinutes) {
+      targetStr = j;
+      diffMin = total - nowMinutes;
       break;
     }
   }
+
+  if (!targetStr) {
+    targetStr = sorted[0];
+    const [hh, mm] = targetStr.split(":").map(Number);
+    diffMin = 24 * 60 - nowMinutes + (hh * 60 + mm);
+    isTomorrow = true;
+  }
+
+  timeEl.innerHTML = `${targetStr} <span>WIB</span>`;
+  const h = Math.floor(diffMin / 60);
+  const m = diffMin % 60;
+  const prefix = isTomorrow ? "Besok • " : "Dalam ";
+  cdEl.textContent = h > 0 ? `${prefix}${h} jam ${m} mnt` : `${prefix}${m} mnt`;
+}
+
+setInterval(updateNextSchedule, 30000);
+
+// ================= Kontrol Kasih Makan Manual & Mode Isi Ulang =================
+function syncPresetButtons(val) {
+  document.querySelectorAll(".preset-btn").forEach(btn => {
+    btn.classList.toggle("selected", Number(btn.dataset.preset) === Number(val));
+  });
+}
+
+function setManualPorsi(val) {
+  const num = Math.max(5, Math.min(5000, Math.round(Number(val) || 50)));
+  $("porsiManual").value = num;
+  syncPresetButtons(num);
+}
+
+$("btnStepDown").onclick = () => setManualPorsi(Number($("porsiManual").value) - 5);
+$("btnStepUp").onclick = () => setManualPorsi(Number($("porsiManual").value) + 5);
+$("porsiManual").oninput = () => syncPresetButtons($("porsiManual").value);
+document.querySelectorAll(".preset-btn").forEach(btn => {
+  btn.onclick = () => setManualPorsi(btn.dataset.preset);
 });
 
-function beriPakan() {
-  mq.publish(P + "feed", String($("porsi").value));
-  tambahNotif("Perintah beri pakan dikirim (" + $("porsi").value + " g)");
+function stopRefillCountdown() {
+  if (refillCountdownTimer) {
+    clearInterval(refillCountdownTimer);
+    refillCountdownTimer = null;
+  }
+  refillSecondsLeft = 0;
 }
-function toggleIsiUlang() { mq.publish(P + "isiulang", modeIsiUlang ? "off" : "on"); }
 
-$("btnPakan").onclick = beriPakan;
-$("dockPakan").onclick = beriPakan;
-$("btnIsiUlang").onclick = toggleIsiUlang;
-$("dockIsiUlang").onclick = toggleIsiUlang;
-$("btnPing").onclick = () => mq.publish(P + "ping", String(Date.now()));
+function updateRefillUI() {
+  const btn = $("btnIsiUlang");
+  const label = $("btnIsiUlangLabel");
+  if (modeIsiUlang) {
+    btn.classList.add("is-active");
+    label.innerHTML = refillSecondsLeft > 0
+      ? `Selesai Isi Ulang <span class="btn-extra">(${refillSecondsLeft} dtk)</span>`
+      : "Selesai Isi Ulang";
+    $("hewanKet").textContent = "Sensor IR & buzzer dijeda saat isi ulang";
+  } else {
+    btn.classList.remove("is-active");
+    label.innerHTML = `Mode Isi Ulang <span class="btn-extra">(60 dtk)</span>`;
+    $("hewanKet").textContent = "Sensor IR di depan mangkuk";
+  }
+  renderStockNotifications();
+}
 
-// ================= Firebase: pengaturan & riwayat =================
+function startRefillCountdown() {
+  stopRefillCountdown();
+  refillSecondsLeft = 60;
+  updateRefillUI();
+  refillCountdownTimer = setInterval(() => {
+    refillSecondsLeft -= 1;
+    if (refillSecondsLeft <= 0) stopRefillCountdown();
+    updateRefillUI();
+  }, 1000);
+}
+
+// ================= Render Sensor Telemetry =================
+function renderStok(v) {
+  if (v == null || Number.isNaN(v) || v < 0) return;
+  const clamped = Math.max(0, Math.min(100, v));
+  lastStokPersen = clamped;
+  const isLow = clamped < batasStok;
+
+  if (isLow && !wasLowStock) {
+    liveLowDismissed = false;
+  }
+  wasLowStock = isLow;
+
+  $("stok").innerHTML = `${clamped} <span>%</span>`;
+  $("stokBar").style.width = clamped + "%";
+  $("stokBar").className = "progress-value teal-fill" + (isLow ? " low" : "");
+  $("stokBadge").textContent = isLow ? "Hampir Habis • Buzzer Nyala" : "Aman";
+  $("stokBadge").className = "badge " + (isLow ? "danger" : "safe");
+  $("stokLevelText").textContent = clamped >= 80 ? "Penuh" : (isLow ? "Isi ulang" : "Cukup");
+  $("stokKet").textContent = isLow
+    ? `Di bawah batas ${batasStok}% • Buzzer aktif`
+    : "Wadah penyimpanan • HC-SR04";
+
+  renderStockNotifications();
+}
+
+function renderMangkuk(gram) {
+  if (gram == null || Number.isNaN(gram)) return;
+  lastMangkukGram = gram;
+  const isKosong = gram < 5;
+  $("mangkuk").innerHTML = `${gram} <span>g</span>`;
+  const pct = Math.max(0, Math.min(100, (gram / Math.max(1, porsiOtomatis)) * 100));
+  $("mangkukBar").style.width = pct + "%";
+  $("mangkukBadge").textContent = isKosong ? "Kosong" : "Terisi";
+  $("mangkukBadge").className = "badge " + (isKosong ? "standby" : "filled");
+  $("mangkukKet").textContent = isKosong
+    ? "Wadah kosong • Sensor HX711"
+    : "Sensor berat wadah (HX711)";
+}
+
+function updateThresholdMarker() {
+  const clamped = Math.max(5, Math.min(80, Number(batasStok) || 20));
+  $("stokThresholdMarker").style.left = clamped + "%";
+  $("stokThresholdMarker").title = `Batas stok rendah: ${clamped}%`;
+  $("stokLowLabel").textContent = `Batas rendah ${clamped}%`;
+  $("mangkukTargetLabel").textContent = `Target ${porsiOtomatis} g`;
+  if (lastStokPersen !== null) renderStok(lastStokPersen);
+}
+
+// ================= MQTT (Data Realtime & Perintah) =================
+const mq = mqtt.connect(MQTT_URL, {
+  ...(MQTT_USER ? { username: MQTT_USER, password: MQTT_PASS } : {}),
+  clientId: "web-" + Math.random().toString(16).slice(2, 8),
+  reconnectPeriod: 3000,
+  connectTimeout: 10000
+});
+
+mq.on("connect", () => {
+  setHeaderPill($("pillWeb"), "MQTT: terhubung", "dot-ok");
+  mq.subscribe([
+    P + "stok", P + "mangkuk", P + "hewan",
+    P + "status", P + "mode", P + "online"
+  ]);
+});
+
+mq.on("reconnect", () => setHeaderPill($("pillWeb"), "MQTT: menyambung…", "dot-warn"));
+mq.on("close", () => setHeaderPill($("pillWeb"), "MQTT: terputus", "dot-off"));
+mq.on("error", () => setHeaderPill($("pillWeb"), "MQTT: gagal", "dot-off"));
+
+const stateHewan = {
+  menunggu: {
+    heading: "Pakan turun — menunggu hewan",
+    badge: "Menunggu",
+    cls: "warning",
+    active: true,
+    title: "Sensor IR aktif memantau",
+    sub: "Menunggu kedatangan hewan ke mangkuk"
+  },
+  datang: {
+    heading: "Hewan sedang makan",
+    badge: "Aktif",
+    cls: "active",
+    active: true,
+    title: "Gerakan terdeteksi",
+    sub: "Hewan berada di depan mangkuk"
+  },
+  tidak_datang: {
+    heading: "Hewan belum datang",
+    badge: "Timeout",
+    cls: "danger",
+    active: false,
+    title: "Melewati batas waktu IR",
+    sub: "Periksa kondisi hewan peliharaan"
+  },
+  pergi: {
+    heading: "Standby — menunggu pakan turun",
+    badge: "Standby",
+    cls: "standby",
+    active: false,
+    title: "Sensor belum diaktifkan",
+    sub: "Sensor IR aktif otomatis saat pakan turun"
+  }
+};
+
+mq.on("message", (topic, buf) => {
+  const s = buf.toString();
+  switch (topic) {
+    case P + "stok":
+      renderStok(Number(s));
+      break;
+    case P + "mangkuk":
+      renderMangkuk(Number(s));
+      break;
+    case P + "hewan": {
+      const st = stateHewan[s] || stateHewan.pergi;
+      $("hewan").textContent = st.heading;
+      $("hewanBadge").className = "badge " + st.cls;
+      $("hewanBadge").innerHTML = `<i></i> ${st.badge}`;
+      $("hewanPaw").classList.toggle("active", st.active);
+      $("hewanVisualTitle").textContent = st.title;
+      $("hewanVisualSub").textContent = st.sub;
+      break;
+    }
+    case P + "mode": {
+      const aktif = s === "isi_ulang";
+      if (aktif !== modeIsiUlang) {
+        modeIsiUlang = aktif;
+        if (aktif) startRefillCountdown();
+        else stopRefillCountdown();
+      }
+      updateRefillUI();
+      break;
+    }
+    case P + "online":
+      setHeaderPill($("pillAlat"), "Alat: " + s, s === "online" ? "dot-ok" : "dot-off");
+      break;
+    case P + "status":
+      if (/habis/i.test(s)) {
+        liveLowDismissed = false;
+        renderStockNotifications();
+      }
+      break;
+  }
+});
+
+$("btnPakan").onclick = () => {
+  const porsi = Number($("porsiManual").value);
+  if (Number.isNaN(porsi) || porsi < 5 || porsi > 5000) {
+    showToast("Porsi harus antara 5 g hingga 5000 g.", "warn");
+    return;
+  }
+  mq.publish(P + "feed", String(porsi));
+  showToast(`Perintah kasih makan ${porsi} g dikirim`, "ok");
+
+  const btn = $("btnPakan");
+  const label = $("btnPakanLabel");
+  btn.disabled = true;
+  label.textContent = "Mengirim…";
+  setTimeout(() => {
+    label.textContent = "Kasih Makan Sekarang";
+    btn.disabled = false;
+  }, 2500);
+};
+
+$("btnIsiUlang").onclick = () => {
+  const target = modeIsiUlang ? "off" : "on";
+  mq.publish(P + "isiulang", target);
+  showToast(target === "on" ? "Mode isi ulang diaktifkan (60 dtk)" : "Mode isi ulang dimatikan", "warn");
+};
+
+// ================= Firebase (Pengaturan & Riwayat Terpadu) =================
 firebase.initializeApp(firebaseConfig);
 const db = firebase.database();
 
-function barisJadwal(nilai = "07:00") {
-  const list = $("jadwalList");
-  if (list.children.length >= 6) return;
-  const row = document.createElement("div"); row.className = "jadwal-row";
-  const inp = document.createElement("input"); inp.type = "time"; inp.value = nilai;
-  inp.setAttribute("aria-label", "Jam makan");
-  const del = document.createElement("button"); del.className = "ghost"; del.textContent = "Hapus";
-  del.onclick = () => row.remove();
-  row.append(inp, del); list.append(row);
+function markUnsaved(dirty) {
+  $("unsavedBadge").classList.toggle("hidden", !dirty);
 }
-$("btnTambahJadwal").onclick = () => barisJadwal("12:00");
 
-$("ukuran").onchange = () => {
-  const u = $("ukuran").value;
-  if (PORSI_UKURAN[u]) $("porsi").value = PORSI_UKURAN[u];
+function renderJadwalChips() {
+  const wrap = $("jadwalChips");
+  wrap.innerHTML = "";
+  if (!jadwalList.length) {
+    const empty = document.createElement("span");
+    empty.style.fontSize = "12px";
+    empty.style.color = "#84908d";
+    empty.textContent = "Belum ada jadwal harian";
+    wrap.appendChild(empty);
+    updateNextSchedule();
+    return;
+  }
+
+  jadwalList.forEach((waktu, idx) => {
+    const chip = document.createElement("span");
+    chip.className = "schedule-chip";
+    chip.innerHTML = `
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>
+      </svg>`;
+    const text = document.createElement("span");
+    text.textContent = waktu;
+    const del = document.createElement("button");
+    del.type = "button";
+    del.setAttribute("aria-label", `Hapus jadwal ${waktu}`);
+    del.textContent = "×";
+    del.onclick = () => {
+      jadwalList.splice(idx, 1);
+      renderJadwalChips();
+      markUnsaved(true);
+    };
+    chip.append(text, del);
+    wrap.appendChild(chip);
+  });
+  updateNextSchedule();
+}
+
+$("btnTambahJadwal").onclick = () => {
+  const val = $("inputJadwal").value;
+  if (!val) {
+    showToast("Pilih jam terlebih dahulu.", "warn");
+    return;
+  }
+  if (jadwalList.includes(val)) {
+    showToast(`Jadwal ${val} sudah ada.`, "warn");
+    return;
+  }
+  if (jadwalList.length >= 6) {
+    showToast("Maksimal 6 jadwal pemberian pakan.", "warn");
+    return;
+  }
+  jadwalList.push(val);
+  jadwalList.sort();
+  renderJadwalChips();
+  markUnsaved(true);
 };
-$("porsi").oninput = () => {
-  const cocok = Object.entries(PORSI_UKURAN).find(([, g]) => g === Number($("porsi").value));
-  $("ukuran").value = cocok ? cocok[0] : "custom";
-};
+
+$("porsi").oninput = () => markUnsaved(true);
+$("batasStok").oninput = () => markUnsaved(true);
+$("timeout").oninput = () => markUnsaved(true);
+
+function setSyncStatus(teks, dotCls = "dot-ok") {
+  $("simpanKet").firstElementChild.className = dotCls;
+  $("simpanKet").lastElementChild.textContent = teks;
+}
 
 db.ref("smartfeeder/pengaturan").once("value").then(snap => {
   const c = snap.val() || {};
-  $("ukuran").value = c.ukuran_hewan || "sedang";
   $("porsi").value = c.porsi_gram || 50;
   $("batasStok").value = c.batas_stok_persen || 20;
   $("timeout").value = c.timeout_hewan_menit || 30;
   batasStok = Number($("batasStok").value);
-  (c.jadwal && c.jadwal.length ? c.jadwal : ["07:00", "18:00"]).forEach(j => barisJadwal(j));
-}).catch(e => $("simpanKet").textContent = "Gagal memuat pengaturan: " + e.message);
+  porsiOtomatis = Number($("porsi").value);
+  setManualPorsi(porsiOtomatis);
+  updateThresholdMarker();
+  if (lastMangkukGram !== null) renderMangkuk(lastMangkukGram);
+
+  jadwalList = (Array.isArray(c.jadwal) && c.jadwal.length ? c.jadwal : ["07:00", "18:00"]).slice(0, 6).sort();
+  renderJadwalChips();
+  markUnsaved(false);
+  setSyncStatus("Tersinkron dengan Firebase", "dot-ok");
+}).catch(e => {
+  jadwalList = ["07:00", "18:00"];
+  renderJadwalChips();
+  setSyncStatus("Gagal memuat: " + e.message, "dot-off");
+});
 
 $("btnSimpan").onclick = () => {
-  const jadwal = [...document.querySelectorAll("#jadwalList input")].map(i => i.value).filter(Boolean).sort();
+  const porsiVal = Number($("porsi").value);
+  const batasVal = Number($("batasStok").value);
+  const timeoutVal = Number($("timeout").value);
+
+  if (porsiVal < 5 || porsiVal > 5000 || batasVal < 5 || batasVal > 80 || timeoutVal < 5 || timeoutVal > 240) {
+    showToast("Periksa rentang nilai pengaturan sebelum menyimpan.", "warn");
+    return;
+  }
+
   const data = {
-    ukuran_hewan: $("ukuran").value,
-    porsi_gram: Number($("porsi").value),
-    batas_stok_persen: Number($("batasStok").value),
-    timeout_hewan_menit: Number($("timeout").value),
-    jadwal: [...new Set(jadwal)]
+    porsi_gram: porsiVal,
+    batas_stok_persen: batasVal,
+    timeout_hewan_menit: timeoutVal,
+    jadwal: [...new Set(jadwalList)].sort()
   };
+
   $("btnSimpan").disabled = true;
   db.ref("smartfeeder/pengaturan").set(data).then(() => {
     batasStok = data.batas_stok_persen;
-    mq.publish(P + "reload", "1");              // minta ESP32 mengambil pengaturan baru
-    $("simpanKet").textContent = "Tersimpan " + jam() + ". Alat memperbarui pengaturan.";
+    porsiOtomatis = data.porsi_gram;
+    updateThresholdMarker();
+    updateNextSchedule();
+    if (lastMangkukGram !== null) renderMangkuk(lastMangkukGram);
+    mq.publish(P + "cfg_sync", JSON.stringify(data));
+    mq.publish(P + "reload", "1");
+    markUnsaved(false);
+    setSyncStatus(`Tersimpan ${jam()} • Alat memuat ulang`, "dot-ok");
+    showToast("Pengaturan disimpan & disinkronkan ke ESP32", "ok");
   }).catch(e => {
-    $("simpanKet").textContent = "Gagal menyimpan: " + e.message;
-  }).finally(() => $("btnSimpan").disabled = false);
+    setSyncStatus("Gagal menyimpan: " + e.message, "dot-off");
+    showToast("Gagal menyimpan pengaturan", "danger");
+  }).finally(() => {
+    $("btnSimpan").disabled = false;
+  });
 };
 
-const HEAD_PAKAN = ["Waktu", "Sumber", "Awal", "Akhir", "Target", "Status"];
-db.ref("smartfeeder/log_pakan").limitToLast(10).on("value", snap => {
-  const rows = [];
-  snap.forEach(ch => {
-    const d = ch.val();
-    rows.unshift([
-      tanggalJam(d.waktu), d.sumber,
-      (d.gram_awal ?? "–") + " g",
-      d.gram_akhir != null ? d.gram_akhir + " g" : "–",
-      (d.target_gram ?? "–") + " g",
-      { teks: d.status, kelas: "st-" + d.status }
-    ]);
+// ================= Riwayat Terpadu (Tanpa Tab Filter) =================
+function renderUnifiedHistory() {
+  const merged = [];
+
+  logPakanCache.forEach(d => {
+    const sumber = d.sumber === "jadwal" ? "Jadwal harian" : "Kasih makan manual";
+    const target = d.target_gram != null ? d.target_gram + " g" : "–";
+    const statusMap = {
+      keluar: { label: "Selesai", tone: "success" },
+      kurang: { label: "Kurang dari target", tone: "warning" },
+      dilewati: { label: "Dilewati", tone: "neutral" }
+    };
+    const st = statusMap[d.status] || { label: d.status || "–", tone: "neutral" };
+    merged.push({
+      waktu: d.waktu || 0,
+      desc: `${sumber} (${target})`,
+      status: st.label,
+      tone: st.tone
+    });
   });
-  isiTabel($("tabelPakan"), HEAD_PAKAN, rows);
+
+  logHewanCache.forEach(d => {
+    const datang = d.kejadian === "datang";
+    merged.push({
+      waktu: d.waktu || 0,
+      desc: datang ? "Deteksi hewan di mangkuk" : "Hewan belum datang",
+      status: datang ? "Hewan makan" : "Timeout IR",
+      tone: datang ? "indigo" : "warning"
+    });
+  });
+
+  logStokCache
+    .filter(d => d.kejadian === "hampir_habis")
+    .forEach(d => {
+      merged.push({
+        waktu: d.waktu || 0,
+        desc: `Stok rendah (${d.stok_persen != null ? d.stok_persen + "%" : "–"})`,
+        status: "Buzzer menyala",
+        tone: "danger"
+      });
+    });
+
+  merged.sort((a, b) => b.waktu - a.waktu);
+  const rows = merged.slice(0, 15);
+  $("latestBadge").textContent = rows.length ? `${rows.length} Terbaru` : "Terbaru";
+
+  const tbody = $("tabelRiwayat");
+  tbody.innerHTML = "";
+  if (!rows.length) {
+    const tr = document.createElement("tr");
+    const td = document.createElement("td");
+    td.colSpan = 3;
+    td.className = "empty-cell";
+    td.textContent = "Belum ada riwayat kejadian";
+    tr.appendChild(td);
+    tbody.appendChild(tr);
+    return;
+  }
+
+  rows.forEach(item => {
+    const tr = document.createElement("tr");
+    const tdTime = document.createElement("td");
+    tdTime.textContent = tanggalJam(item.waktu);
+    const tdDesc = document.createElement("td");
+    tdDesc.textContent = item.desc;
+    const tdStatus = document.createElement("td");
+    const badge = document.createElement("span");
+    badge.className = "status-badge " + item.tone;
+    badge.textContent = item.status;
+    tdStatus.appendChild(badge);
+    tr.append(tdTime, tdDesc, tdStatus);
+    tbody.appendChild(tr);
+  });
+}
+
+db.ref("smartfeeder/log_pakan").limitToLast(15).on("value", snap => {
+  const arr = [];
+  snap.forEach(ch => { arr.push(ch.val() || {}); });
+  logPakanCache = arr;
+  renderUnifiedHistory();
 });
 
-const HEAD_HEWAN = ["Waktu", "Kejadian"];
-const labelKejadian = { datang: "Hewan datang", tidak_datang: "Hewan tidak datang" };
-db.ref("smartfeeder/log_hewan").limitToLast(10).on("value", snap => {
-  const rows = [];
-  snap.forEach(ch => {
-    const d = ch.val();
-    rows.unshift([tanggalJam(d.waktu), { teks: labelKejadian[d.kejadian] || d.kejadian, kelas: "st-" + d.kejadian }]);
-  });
-  isiTabel($("tabelHewan"), HEAD_HEWAN, rows);
+db.ref("smartfeeder/log_hewan").limitToLast(15).on("value", snap => {
+  const arr = [];
+  snap.forEach(ch => { arr.push(ch.val() || {}); });
+  logHewanCache = arr;
+  renderUnifiedHistory();
+});
+
+db.ref("smartfeeder/log_stok").limitToLast(15).on("value", snap => {
+  const arr = [];
+  snap.forEach(ch => { arr.unshift(ch.val() || {}); });
+  logStokCache = arr;
+  renderUnifiedHistory();
+  renderStockNotifications();
 });
 </script>
 </body>
